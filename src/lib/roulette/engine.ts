@@ -1,0 +1,283 @@
+import { dropChances, easeOutQuart, easeOutQuartDerivative, mod, normalizeChances } from "@/lib/math/chance";
+import type {
+  CategoriaModel,
+  DuracaoEstimada,
+  ItemModel,
+  MemeModel,
+  Phase,
+  RankName,
+  RoletaModel,
+  Sample,
+  Simulation,
+  SliceGeom,
+  SpinHit,
+} from "@/lib/roulette/types";
+
+const MIN_TURNS = 6;
+
+export function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return function rand() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function rankFor(power: number): RankName {
+  if (power >= 1500) return "Mítico";
+  if (power >= 800) return "Lendário";
+  if (power >= 300) return "Épico";
+  if (power >= 100) return "Raro";
+  if (power >= 40) return "Incomum";
+  return "Comum";
+}
+
+export function decorateItems(itens: Omit<ItemModel, "chance" | "proporcao" | "angulo">[]): ItemModel[] {
+  const chances = dropChances(itens.map((item) => item.peso));
+  const slices = normalizeChances(chances);
+  return itens.map((item, index) => ({
+    ...item,
+    chance: slices[index].chance,
+    proporcao: slices[index].proporcao,
+    angulo: slices[index].angulo,
+  }));
+}
+
+export function tagAtiva(item: { memeTag: string | null }, memes: MemeModel[]) {
+  if (!item.memeTag) return false;
+  return memes.some((meme) => meme.tags.includes(item.memeTag!));
+}
+
+export function estimarDuracao(roleta: RoletaModel, memes: MemeModel[]): DuracaoEstimada {
+  const n = roleta.categorias.length;
+  const tempoBase =
+    n * (roleta.tempoGiroSegundos + roleta.tempoTransicaoSegundos) + roleta.tempoFichaFinalSegundos;
+  const atributosComTagAtiva = roleta.categorias.filter((categoria) =>
+    categoria.itens.some((item) => tagAtiva(item, memes)),
+  ).length;
+  return {
+    atributos: n,
+    atributosComTagAtiva,
+    tempoBase,
+    tempoMaximo: tempoBase + atributosComTagAtiva * roleta.tempoMemeSegundos,
+  };
+}
+
+export function slicesOf(itens: ItemModel[]): SliceGeom[] {
+  let cursor = 0;
+  return itens.map((item, index) => {
+    const slice = { index, start: cursor, span: item.angulo, item };
+    cursor += item.angulo;
+    return slice;
+  });
+}
+
+export function sliceIndexAt(slices: SliceGeom[], rotation: number) {
+  if (slices.length === 0) return -1;
+  const local = mod(-rotation, 360);
+  for (const slice of slices) {
+    if (local >= slice.start && local < slice.start + slice.span) return slice.index;
+  }
+  return slices.length - 1;
+}
+
+function pickIndex(itens: ItemModel[], rand: () => number) {
+  const ticket = rand();
+  let acc = 0;
+  for (let index = 0; index < itens.length; index++) {
+    acc += itens[index].proporcao;
+    if (ticket <= acc) return index;
+  }
+  return itens.length - 1;
+}
+
+function landingRotation(slice: SliceGeom, fromRot: number, rand: () => number) {
+  const inset = Math.min(0.35, slice.span * 0.08);
+  const room = Math.max(slice.span - inset * 2, slice.span * 0.2);
+  const landingLocal = slice.start + inset + rand() * room;
+  let end = -landingLocal;
+  const minEnd = fromRot + MIN_TURNS * 360;
+  const turns = Math.ceil((minEnd - end) / 360);
+  end += turns * 360;
+  return { landingLocal, toRot: end };
+}
+
+function ticksForSpin(slices: SliceGeom[], fromRot: number, toRot: number, t0: number, t1: number) {
+  const travel = toRot - fromRot;
+  const duration = t1 - t0;
+  if (!(travel > 0) || !(duration > 0)) return [];
+  const ticks: number[] = [];
+  for (const boundary of slices.map((slice) => slice.start)) {
+    const residue = mod(-boundary, 360);
+    const firstK = Math.floor(fromRot / 360) - 1;
+    const lastK = Math.ceil(toRot / 360) + 1;
+    for (let k = firstK; k <= lastK; k++) {
+      const rotation = residue + 360 * k;
+      const u = (rotation - fromRot) / travel;
+      if (u <= 1e-6 || u > 1) continue;
+      const progress = 1 - (1 - u) ** 0.25;
+      ticks.push(t0 + progress * duration);
+    }
+  }
+  ticks.sort((a, b) => a - b);
+  return ticks.filter((tick, index) => index === 0 || tick - ticks[index - 1] > 1e-4);
+}
+
+export function escolherMeme(tag: string | null, memes: MemeModel[], rand: () => number) {
+  if (!tag) return null;
+  const pool = memes.filter((meme) => meme.tags.includes(tag));
+  if (pool.length === 0) return null;
+  const index = Math.min(pool.length - 1, Math.floor(rand() * pool.length));
+  return pool[index];
+}
+
+export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number): Simulation {
+  if (roleta.categorias.length === 0) {
+    throw new Error("A roleta precisa de pelo menos uma categoria.");
+  }
+  for (const categoria of roleta.categorias) {
+    if (categoria.itens.length === 0) {
+      throw new Error(`A categoria "${categoria.titulo}" não tem itens.`);
+    }
+  }
+  const rand = mulberry32(seed);
+  const hits: SpinHit[] = [];
+  const phases: Phase[] = [];
+  const ticks: number[] = [];
+  let clock = 0;
+  let rotation = 0;
+  let poder = 0;
+
+  roleta.categorias.forEach((categoria, index) => {
+    const slices = slicesOf(categoria.itens);
+    const chosen = slices[pickIndex(categoria.itens, rand)];
+    const { landingLocal, toRot } = landingRotation(chosen, rotation, rand);
+    const meme = escolherMeme(chosen.item.memeTag, memes, rand);
+    poder += chosen.item.peso;
+    const hit: SpinHit = {
+      categoria,
+      item: chosen.item,
+      meme,
+      landingLocal,
+      fromRot: rotation,
+      toRot,
+      poderAcumulado: poder,
+    };
+    hits.push(hit);
+
+    const spinEnd = clock + roleta.tempoGiroSegundos;
+    phases.push({ kind: "spin", index, t0: clock, t1: spinEnd, fromRot: rotation, toRot });
+    ticks.push(...ticksForSpin(slices, rotation, toRot, clock, spinEnd));
+    clock = spinEnd;
+
+    if (meme) {
+      const memeEnd = clock + roleta.tempoMemeSegundos;
+      phases.push({ kind: "meme", index, t0: clock, t1: memeEnd, memeId: meme.id });
+      clock = memeEnd;
+    }
+    const holdEnd = clock + roleta.tempoTransicaoSegundos;
+    phases.push({ kind: "hold", index, t0: clock, t1: holdEnd });
+    clock = holdEnd;
+    rotation = toRot;
+  });
+
+  const finaleEnd = clock + roleta.tempoFichaFinalSegundos;
+  phases.push({ kind: "finale", t0: clock, t1: finaleEnd });
+
+  return {
+    seed,
+    hits,
+    poderTotal: poder,
+    rank: rankFor(poder),
+    duracaoExata: finaleEnd,
+    estimativa: estimarDuracao(roleta, memes),
+    phases,
+    ticks,
+  };
+}
+
+function phaseAt(phases: Phase[], time: number) {
+  return phases.find((phase) => time >= phase.t0 && time < phase.t1) ?? phases[phases.length - 1];
+}
+
+function powerAt(sim: Simulation, time: number) {
+  let shown = 0;
+  for (const hit of sim.hits) {
+    const spin = sim.phases.find((phase) => phase.kind === "spin" && phase.index === sim.hits.indexOf(hit));
+    const hold = sim.phases.find((phase) => phase.kind === "hold" && phase.index === sim.hits.indexOf(hit));
+    if (!spin || !hold) continue;
+    if (time < spin.t1) break;
+    const prev = hit.poderAcumulado - hit.item.peso;
+    if (time >= hold.t1) {
+      shown = hit.poderAcumulado;
+      continue;
+    }
+    const p = (time - spin.t1) / (hold.t1 - spin.t1);
+    shown = prev + hit.item.peso * easeOutQuart(p);
+    break;
+  }
+  return shown;
+}
+
+function footerFor(sim: Simulation, time: number) {
+  let text: string | null = null;
+  for (const hit of sim.hits) {
+    const spin = sim.phases.find((phase) => phase.kind === "spin" && phase.index === sim.hits.indexOf(hit));
+    if (spin && time >= spin.t1) {
+      text = `${hit.categoria.titulo} -> ${hit.item.nome} (+${formatPeso(hit.item.peso)} Poder)`;
+    }
+  }
+  return text;
+}
+
+export function formatPeso(peso: number) {
+  const rounded = Math.round(peso * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function amostrar(sim: Simulation, time: number): Sample {
+  const t = Math.max(0, Math.min(time, Math.max(sim.duracaoExata - 0.0001, 0)));
+  const phase = phaseAt(sim.phases, t);
+  const power = powerAt(sim, t);
+  const footer = footerFor(sim, t);
+  if (phase.kind === "finale") return { scene: "finale", power: sim.poderTotal, footer };
+
+  const hit = sim.hits[phase.index];
+  const slices = slicesOf(hit.categoria.itens);
+  let rotation = hit.toRot;
+  let reveal = true;
+  if (phase.kind === "spin") {
+    const p = (t - phase.t0) / (phase.t1 - phase.t0);
+    rotation = phase.fromRot + (phase.toRot - phase.fromRot) * easeOutQuart(p);
+    reveal = easeOutQuartDerivative(p) < 1.15;
+  }
+  const pointer = slices[sliceIndexAt(slices, rotation)]?.item ?? null;
+  let meme: MemeModel | null = null;
+  let memeScale = 1;
+  let memeAlpha = 0;
+  if (phase.kind === "meme" && hit.meme) {
+    meme = hit.meme;
+    const p = (t - phase.t0) / (phase.t1 - phase.t0);
+    if (p < 0.18) memeScale = 0.45 + (p / 0.18) * 0.7;
+    else if (p < 0.32) memeScale = 1.15 - ((p - 0.18) / 0.14) * 0.15;
+    else memeScale = 1;
+    memeAlpha = p > 0.86 ? 1 - (p - 0.86) / 0.14 : 1;
+  }
+  return {
+    scene: "wheel",
+    index: phase.index,
+    rotation,
+    reveal,
+    winnerName: hit.item.nome,
+    winnerColor: hit.item.corLetra,
+    meme,
+    memeScale,
+    memeAlpha,
+    power,
+    footer,
+    pointerItem: pointer,
+  };
+}

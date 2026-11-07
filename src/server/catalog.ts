@@ -1,0 +1,325 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { decorateItems, estimarDuracao, simular } from "@/lib/roulette/engine";
+import type { CategoriaModel, ItemModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
+import { cleanTag, type categoriaInput, type itemInput, type memeInput, type roletaInput } from "@/server/schemas";
+import type { z } from "zod";
+
+const memeInclude = { tags: { include: { tag: true }, orderBy: { tag: { nome: "asc" as const } } } };
+const categoriaInclude = { itens: { orderBy: { ordem: "asc" as const } } };
+
+type ItemRow = Prisma.ItemAtributoGetPayload<object>;
+type CategoriaRow = Prisma.CategoriaAtributoGetPayload<{ include: typeof categoriaInclude }>;
+type MemeRow = Prisma.MemeAssetGetPayload<{ include: typeof memeInclude }>;
+
+function toItem(row: ItemRow): Omit<ItemModel, "chance" | "proporcao" | "angulo"> {
+  return {
+    id: row.id,
+    nome: row.nome,
+    corFundo: row.corFundo,
+    corLetra: row.corLetra,
+    tipoLetra: row.tipoLetra,
+    peso: row.peso,
+    memeTag: row.memeTag,
+  };
+}
+
+function toCategoria(row: CategoriaRow): CategoriaModel {
+  return {
+    id: row.id,
+    titulo: row.titulo,
+    icone: row.icone,
+    corDestaque: row.corDestaque,
+    itens: decorateItems(row.itens.map(toItem)),
+  };
+}
+
+function toMeme(row: MemeRow): MemeModel {
+  return {
+    id: row.id,
+    titulo: row.titulo,
+    arquivoUrl: row.arquivoUrl,
+    tipoMidia: row.tipoMidia,
+    tags: row.tags.map((link) => link.tag.nome),
+  };
+}
+
+export function itemJson(item: ItemModel) {
+  return {
+    id: item.id,
+    nome: item.nome,
+    cor_fundo: item.corFundo,
+    cor_letra: item.corLetra,
+    tipo_letra: item.tipoLetra,
+    peso: item.peso,
+    meme_tag: item.memeTag,
+    chance_de_drop: round(item.chance, 6),
+    chance_percent: round(item.chance * 100, 3),
+    proporcao: round(item.proporcao, 6),
+    angulo: round(item.angulo, 4),
+  };
+}
+
+export function categoriaJson(categoria: CategoriaModel) {
+  return {
+    id: categoria.id,
+    titulo: categoria.titulo,
+    icone: categoria.icone,
+    cor_destaque: categoria.corDestaque,
+    itens: categoria.itens.map(itemJson),
+  };
+}
+
+export function memeJson(meme: MemeModel) {
+  return {
+    id: meme.id,
+    titulo: meme.titulo,
+    arquivo_url: meme.arquivoUrl,
+    tipo_midia: meme.tipoMidia,
+    tags: meme.tags,
+  };
+}
+
+function round(value: number, digits: number) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+export async function listMemes(tag?: string | null) {
+  const rows = await prisma.memeAsset.findMany({
+    where: tag ? { tags: { some: { tag: { nome: tag } } } } : undefined,
+    include: memeInclude,
+    orderBy: { titulo: "asc" },
+  });
+  return rows.map(toMeme);
+}
+
+export async function tagCounts() {
+  const tags = await prisma.tag.findMany({
+    include: { _count: { select: { memes: true } } },
+    orderBy: { nome: "asc" },
+  });
+  return tags.map((tag) => ({ tag: tag.nome, total: tag._count.memes }));
+}
+
+async function syncTags(memeId: string, tags: string[]) {
+  const nomes = [...new Set(tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
+  await prisma.memeTag.deleteMany({ where: { memeId } });
+  for (const nome of nomes) {
+    const tag = await prisma.tag.upsert({ where: { nome }, update: {}, create: { nome } });
+    await prisma.memeTag.create({ data: { memeId, tagId: tag.id } });
+  }
+}
+
+export async function createMeme(input: z.infer<typeof memeInput>) {
+  const row = await prisma.memeAsset.create({
+    data: { titulo: input.titulo, arquivoUrl: input.arquivo_url, tipoMidia: input.tipo_midia },
+    include: memeInclude,
+  });
+  await syncTags(row.id, input.tags);
+  return toMeme((await prisma.memeAsset.findUniqueOrThrow({ where: { id: row.id }, include: memeInclude })) as MemeRow);
+}
+
+export async function updateMeme(id: string, input: z.infer<typeof memeInput>) {
+  await prisma.memeAsset.update({
+    where: { id },
+    data: { titulo: input.titulo, arquivoUrl: input.arquivo_url, tipoMidia: input.tipo_midia },
+  });
+  await syncTags(id, input.tags);
+  return toMeme(await prisma.memeAsset.findUniqueOrThrow({ where: { id }, include: memeInclude }));
+}
+
+export async function deleteMeme(id: string) {
+  await prisma.memeAsset.delete({ where: { id } });
+}
+
+export async function listCategorias() {
+  const rows = await prisma.categoriaAtributo.findMany({ include: categoriaInclude, orderBy: { titulo: "asc" } });
+  return rows.map(toCategoria);
+}
+
+async function writeItens(categoriaId: string, itens: z.infer<typeof itemInput>[]) {
+  const kept = itens.map((item) => item.id).filter((id): id is string => Boolean(id));
+  await prisma.itemAtributo.deleteMany({
+    where: { categoriaId, id: kept.length ? { notIn: kept } : undefined },
+  });
+  for (let ordem = 0; ordem < itens.length; ordem++) {
+    const item = itens[ordem];
+    const data = {
+      ordem,
+      nome: item.nome,
+      corFundo: item.cor_fundo,
+      corLetra: item.cor_letra,
+      tipoLetra: item.tipo_letra,
+      peso: item.peso,
+      memeTag: cleanTag(item.meme_tag),
+    };
+    if (item.id) {
+      await prisma.itemAtributo.update({ where: { id: item.id }, data });
+    } else {
+      await prisma.itemAtributo.create({ data: { ...data, categoriaId } });
+    }
+  }
+}
+
+export async function createCategoria(input: z.infer<typeof categoriaInput>) {
+  const row = await prisma.categoriaAtributo.create({
+    data: { titulo: input.titulo, icone: input.icone, corDestaque: input.cor_destaque },
+  });
+  await writeItens(row.id, input.itens);
+  return getCategoria(row.id);
+}
+
+export async function updateCategoria(id: string, input: z.infer<typeof categoriaInput>) {
+  await prisma.categoriaAtributo.update({
+    where: { id },
+    data: { titulo: input.titulo, icone: input.icone, corDestaque: input.cor_destaque },
+  });
+  await writeItens(id, input.itens);
+  return getCategoria(id);
+}
+
+export async function getCategoria(id: string) {
+  const row = await prisma.categoriaAtributo.findUnique({ where: { id }, include: categoriaInclude });
+  return row ? toCategoria(row) : null;
+}
+
+export async function deleteCategoria(id: string) {
+  await prisma.categoriaAtributo.delete({ where: { id } });
+}
+
+async function loadRoletaRow(id: string) {
+  return prisma.roletaConfig.findUnique({
+    where: { id },
+    include: {
+      categorias: {
+        orderBy: { ordem: "asc" },
+        include: { categoria: { include: categoriaInclude } },
+      },
+    },
+  });
+}
+
+function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>): RoletaModel {
+  return {
+    id: row.id,
+    nomeProjeto: row.nomeProjeto,
+    corFundoVideo: row.corFundoVideo,
+    corLetraGlobal: row.corLetraGlobal,
+    tempoGiroSegundos: row.tempoGiroSegundos,
+    tempoMemeSegundos: row.tempoMemeSegundos,
+    tempoTransicaoSegundos: row.tempoTransicaoSegundos,
+    tempoFichaFinalSegundos: row.tempoFichaFinalSegundos,
+    categorias: row.categorias.map((link) => toCategoria(link.categoria)),
+  };
+}
+
+export async function listRoletas() {
+  const rows = await prisma.roletaConfig.findMany({
+    include: {
+      categorias: {
+        orderBy: { ordem: "asc" },
+        include: { categoria: { include: categoriaInclude } },
+      },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+  const memes = await listMemes();
+  return rows.map((row) => ({ model: toRoleta(row), memes }));
+}
+
+export async function getRoleta(id: string) {
+  const row = await loadRoletaRow(id);
+  if (!row) return null;
+  return toRoleta(row);
+}
+
+export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
+  const estimativa = estimarDuracao(roleta, memes);
+  return {
+    id: roleta.id,
+    nome_projeto: roleta.nomeProjeto,
+    cor_fundo_video: roleta.corFundoVideo,
+    cor_letra_global: roleta.corLetraGlobal,
+    tempo_giro_segundos: roleta.tempoGiroSegundos,
+    tempo_meme_segundos: roleta.tempoMemeSegundos,
+    tempo_transicao_segundos: roleta.tempoTransicaoSegundos,
+    tempo_ficha_final_segundos: roleta.tempoFichaFinalSegundos,
+    categorias: roleta.categorias.map(categoriaJson),
+    duracao_estimada: {
+      atributos: estimativa.atributos,
+      atributos_com_tag_ativa: estimativa.atributosComTagAtiva,
+      tempo_base_segundos: round(estimativa.tempoBase, 3),
+      tempo_maximo_segundos: round(estimativa.tempoMaximo, 3),
+    },
+  };
+}
+
+async function assertCategorias(ids: string[]) {
+  const found = await prisma.categoriaAtributo.findMany({ where: { id: { in: ids } }, select: { id: true } });
+  if (found.length !== new Set(ids).size) {
+    throw new Error("Uma ou mais categorias não existem.");
+  }
+}
+
+export async function createRoleta(input: z.infer<typeof roletaInput>) {
+  await assertCategorias(input.categoria_ids);
+  const row = await prisma.roletaConfig.create({
+    data: {
+      nomeProjeto: input.nome_projeto,
+      corFundoVideo: input.cor_fundo_video,
+      corLetraGlobal: input.cor_letra_global,
+      tempoGiroSegundos: input.tempo_giro_segundos,
+      tempoMemeSegundos: input.tempo_meme_segundos,
+      tempoTransicaoSegundos: input.tempo_transicao_segundos,
+      tempoFichaFinalSegundos: input.tempo_ficha_final_segundos,
+      categorias: {
+        create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
+      },
+    },
+  });
+  return getRoleta(row.id);
+}
+
+export async function updateRoleta(id: string, input: z.infer<typeof roletaInput>) {
+  await assertCategorias(input.categoria_ids);
+  await prisma.roletaCategoria.deleteMany({ where: { roletaId: id } });
+  await prisma.roletaConfig.update({
+    where: { id },
+    data: {
+      nomeProjeto: input.nome_projeto,
+      corFundoVideo: input.cor_fundo_video,
+      corLetraGlobal: input.cor_letra_global,
+      tempoGiroSegundos: input.tempo_giro_segundos,
+      tempoMemeSegundos: input.tempo_meme_segundos,
+      tempoTransicaoSegundos: input.tempo_transicao_segundos,
+      tempoFichaFinalSegundos: input.tempo_ficha_final_segundos,
+      categorias: {
+        create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
+      },
+    },
+  });
+  return getRoleta(id);
+}
+
+export async function deleteRoleta(id: string) {
+  await prisma.roletaConfig.delete({ where: { id } });
+}
+
+export function fichaJson(roleta: RoletaModel, memes: MemeModel[], seed: number) {
+  const sim = simular(roleta, memes, seed);
+  return {
+    seed: sim.seed,
+    poder_total: round(sim.poderTotal, 3),
+    rank: sim.rank,
+    duracao_exata_segundos: round(sim.duracaoExata, 3),
+    duracao_base_segundos: round(sim.estimativa.tempoBase, 3),
+    duracao_maxima_segundos: round(sim.estimativa.tempoMaximo, 3),
+    resultados: sim.hits.map((hit) => ({
+      categoria: { id: hit.categoria.id, titulo: hit.categoria.titulo, icone: hit.categoria.icone },
+      item: itemJson(hit.item),
+      meme: hit.meme ? memeJson(hit.meme) : null,
+      poder_acumulado: round(hit.poderAcumulado, 3),
+    })),
+  };
+}

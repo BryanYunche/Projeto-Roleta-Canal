@@ -1,0 +1,340 @@
+import { amostrar, formatPeso } from "@/lib/roulette/engine";
+import type { RoletaModel, Simulation } from "@/lib/roulette/types";
+
+export const FRAME_W = 1080;
+export const FRAME_H = 1920;
+
+const RANK_COLOR: Record<string, string> = {
+  Comum: "#d6d3d1",
+  Incomum: "#4ade80",
+  Raro: "#38bdf8",
+  Épico: "#c084fc",
+  Lendário: "#fbbf24",
+  Mítico: "#fb7185",
+};
+
+export function paintFrame(
+  ctx: CanvasRenderingContext2D,
+  roleta: RoletaModel,
+  sim: Simulation,
+  time: number,
+  images: Map<string, CanvasImageSource>,
+) {
+  const sample = amostrar(sim, time);
+  const bg = roleta.corFundoVideo || "#000000";
+  ctx.clearRect(0, 0, FRAME_W, FRAME_H);
+  const wash = ctx.createRadialGradient(540, 860, 40, 540, 980, 1200);
+  wash.addColorStop(0, mix(bg, "#ffffff", 0.14));
+  wash.addColorStop(0.55, bg);
+  wash.addColorStop(1, mix(bg, "#000000", 0.45));
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, FRAME_W, FRAME_H);
+
+  if (sample.scene === "finale") {
+    paintFinale(ctx, roleta, sim);
+    return;
+  }
+
+  const categoria = roleta.categorias[sample.index];
+  paintTop(ctx, roleta, categoria, sample);
+  paintWheel(ctx, categoria, sample.rotation);
+  paintPointer(ctx);
+  if (sample.meme && sample.memeAlpha > 0) {
+    paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, images);
+  }
+  paintPower(ctx, sample.power);
+  paintFooter(ctx, sample.footer);
+  paintPips(ctx, roleta.categorias.length, sample.index);
+}
+
+function paintTop(
+  ctx: CanvasRenderingContext2D,
+  roleta: RoletaModel,
+  categoria: RoletaModel["categorias"][number],
+  sample: Extract<ReturnType<typeof amostrar>, { scene: "wheel" }>,
+) {
+  round(ctx, 70, 64, 940, 280, 36);
+  ctx.fillStyle = "rgba(10,8,7,0.78)";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = categoria.corDestaque;
+  ctx.stroke();
+
+  ctx.fillStyle = categoria.corDestaque;
+  ctx.font = "700 28px Inter";
+  ctx.textAlign = "left";
+  ctx.fillText("ATRIBUTO", 120, 128);
+  ctx.font = "700 54px Cinzel";
+  ctx.fillStyle = "#fff8ee";
+  ctx.fillText(`${categoria.icone}  ${categoria.titulo}`, 120, 196);
+
+  const spinning = !sample.reveal;
+  const label = spinning ? "???" : sample.pointerItem?.nome ?? sample.winnerName;
+  const color = spinning ? roleta.corLetraGlobal : sample.pointerItem?.corFundo ?? "#fff8ee";
+  const family = spinning ? "Montserrat" : sample.pointerItem?.tipoLetra ?? "Montserrat";
+  ctx.font = `700 ${fit(ctx, label, family, 820, 64, 28)}px ${family}`;
+  ctx.fillStyle = color;
+  ctx.fillText(label, 120, 286);
+}
+
+function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categorias"][number], rotation: number) {
+  const cx = 470;
+  const cy = 980;
+  const radius = 360;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 30;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 18, 0, Math.PI * 2);
+  ctx.fillStyle = "#120e0c";
+  ctx.fill();
+  ctx.restore();
+
+  let cursor = 0;
+  for (const item of categoria.itens) {
+    const start = -Math.PI / 2 + ((cursor + rotation) * Math.PI) / 180;
+    const end = start + (item.angulo * Math.PI) / 180;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, start, end);
+    ctx.closePath();
+    ctx.fillStyle = item.corFundo;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const mid = start + (end - start) / 2;
+    const arc = (item.angulo * Math.PI) / 180;
+    if (arc > 0.08) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid);
+      ctx.fillStyle = item.corLetra;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const size = fit(ctx, item.nome, item.tipoLetra, Math.min(190, radius * arc * 0.72), arc > 0.45 ? 30 : 22, 12);
+      ctx.font = `700 ${size}px ${item.tipoLetra}`;
+      ctx.translate(radius * 0.64, 0);
+      const norm = ((mid % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (norm > 0 && norm < Math.PI) ctx.rotate(Math.PI);
+      ctx.fillText(item.nome, 0, 0);
+      ctx.restore();
+    }
+    cursor += item.angulo;
+  }
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 8, 0, Math.PI * 2);
+  ctx.strokeStyle = "#1a140f";
+  ctx.lineWidth = 16;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius + 8, 0, Math.PI * 2);
+  ctx.strokeStyle = "#e39b45";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+  ctx.fillStyle = "#100e0c";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#e39b45";
+  ctx.stroke();
+  ctx.fillStyle = "#fff8ee";
+  ctx.font = "700 22px Cinzel";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("FORGE", cx, cy);
+}
+
+function paintPointer(ctx: CanvasRenderingContext2D) {
+  ctx.save();
+  ctx.translate(470, 548);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(24, 64);
+  ctx.lineTo(-24, 64);
+  ctx.closePath();
+  ctx.fillStyle = "#f8f1e4";
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 12;
+  ctx.fill();
+  ctx.restore();
+}
+
+function paintMeme(
+  ctx: CanvasRenderingContext2D,
+  url: string,
+  titulo: string,
+  scale: number,
+  alpha: number,
+  images: Map<string, CanvasImageSource>,
+) {
+  const image = images.get(url);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.translate(470, 980);
+  ctx.scale(scale, scale);
+  round(ctx, -250, -250, 500, 500, 36);
+  ctx.fillStyle = "#0c0b0a";
+  ctx.fill();
+  ctx.save();
+  round(ctx, -250, -250, 500, 500, 36);
+  ctx.clip();
+  if (image) ctx.drawImage(image, -250, -250, 500, 500);
+  ctx.restore();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#f8f1e4";
+  ctx.stroke();
+  ctx.font = "700 28px Inter";
+  ctx.fillStyle = "#fff8ee";
+  ctx.textAlign = "center";
+  ctx.fillText(titulo, 0, 300);
+  ctx.restore();
+}
+
+function paintPower(ctx: CanvasRenderingContext2D, power: number) {
+  const x = 900;
+  const y = 690;
+  const w = 92;
+  const h = 620;
+  round(ctx, x, y, w, h, 28);
+  ctx.fillStyle = "rgba(12,10,9,0.85)";
+  ctx.fill();
+  ctx.strokeStyle = "#3a3128";
+  ctx.stroke();
+  const pct = Math.max(0.02, Math.min(1, power / 1800));
+  const fillH = (h - 16) * pct;
+  const grad = ctx.createLinearGradient(0, y + h, 0, y);
+  grad.addColorStop(0, "#fbbf24");
+  grad.addColorStop(0.55, "#f97316");
+  grad.addColorStop(1, "#ef4444");
+  round(ctx, x + 8, y + h - 8 - fillH, w - 16, fillH, 20);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = "#fff8ee";
+  ctx.font = "700 22px Inter";
+  ctx.textAlign = "center";
+  ctx.fillText("PODER", 0, 0);
+  ctx.restore();
+  ctx.fillStyle = "#f8f1e4";
+  ctx.font = "700 34px Inter";
+  ctx.textAlign = "center";
+  ctx.fillText(formatPeso(power), x + w / 2, y + h + 54);
+}
+
+function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {
+  round(ctx, 48, 1688, 984, 176, 32);
+  ctx.fillStyle = "rgba(10,8,7,0.88)";
+  ctx.fill();
+  ctx.strokeStyle = "#3a3128";
+  ctx.stroke();
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#e39b45";
+  ctx.font = "700 22px Inter";
+  ctx.fillText("ÚLTIMO ATRIBUTO SORTEADO", 84, 1752);
+  ctx.fillStyle = "#fff8ee";
+  ctx.font = `700 ${fit(ctx, footer ?? "Aguardando o primeiro sorteio", "Inter", 900, 34, 22)}px Inter`;
+  ctx.fillText(footer ?? "Aguardando o primeiro sorteio", 84, 1808);
+}
+
+function paintPips(ctx: CanvasRenderingContext2D, total: number, active: number) {
+  const gap = 28;
+  const width = total * gap;
+  for (let i = 0; i < total; i++) {
+    ctx.beginPath();
+    ctx.arc(540 - width / 2 + i * gap, 390, i === active ? 8 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = i === active ? "#e39b45" : i < active ? "#fff8ee" : "#4a4138";
+    ctx.fill();
+  }
+}
+
+function paintFinale(ctx: CanvasRenderingContext2D, roleta: RoletaModel, sim: Simulation) {
+  round(ctx, 70, 120, 940, 1680, 42);
+  ctx.fillStyle = "rgba(12,10,9,0.92)";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#e39b45";
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e39b45";
+  ctx.font = "700 24px Inter";
+  ctx.fillText(roleta.nomeProjeto.toUpperCase(), 540, 200);
+  ctx.fillStyle = "#fff8ee";
+  ctx.font = "700 64px Cinzel";
+  ctx.fillText("Ficha", 540, 280);
+  ctx.font = "700 28px Inter";
+  ctx.fillStyle = "#a3988c";
+  ctx.fillText("Personagem forjado", 540, 328);
+
+  const rowH = Math.min(132, Math.floor(980 / Math.max(sim.hits.length, 1)));
+  sim.hits.forEach((hit, index) => {
+    const y = 400 + index * (rowH + 16);
+    round(ctx, 120, y, 840, rowH, 24);
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.fillStyle = hit.categoria.corDestaque;
+    ctx.font = "700 22px Inter";
+    ctx.fillText(`${hit.categoria.icone}  ${hit.categoria.titulo}`, 150, y + rowH * 0.38);
+    ctx.font = `700 ${Math.min(40, rowH * 0.32)}px ${hit.item.tipoLetra}`;
+    ctx.fillStyle = hit.item.corFundo;
+    ctx.fillText(hit.item.nome, 150, y + rowH * 0.78);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#fff8ee";
+    ctx.font = "700 28px Inter";
+    ctx.fillText(`+${formatPeso(hit.item.peso)}`, 920, y + rowH * 0.62);
+  });
+
+  const rankColor = RANK_COLOR[sim.rank] ?? "#fff";
+  ctx.textAlign = "center";
+  ctx.fillStyle = rankColor;
+  ctx.font = "700 26px Inter";
+  ctx.fillText(`RANK ${sim.rank.toUpperCase()}`, 540, 1540);
+  ctx.font = "700 72px Cinzel";
+  ctx.fillStyle = "#fff8ee";
+  ctx.fillText(formatPeso(sim.poderTotal), 540, 1630);
+  ctx.font = "700 24px Inter";
+  ctx.fillStyle = "#e39b45";
+  ctx.fillText("PODER TOTAL", 540, 1680);
+}
+
+function fit(ctx: CanvasRenderingContext2D, text: string, family: string, maxWidth: number, max: number, min: number) {
+  let size = max;
+  while (size > min) {
+    ctx.font = `700 ${size}px ${family}`;
+    if (ctx.measureText(text).width <= maxWidth) return size;
+    size -= 2;
+  }
+  return min;
+}
+
+function round(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function mix(hex: string, target: string, amount: number) {
+  const a = rgb(hex) ?? [0, 0, 0];
+  const b = rgb(target) ?? [255, 255, 255];
+  const c = a.map((channel, index) => Math.round(channel + (b[index] - channel) * amount));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+function rgb(hex: string) {
+  const value = hex.trim().replace("#", "");
+  const full = value.length === 3 ? value.split("").map((ch) => ch + ch).join("") : value;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+}

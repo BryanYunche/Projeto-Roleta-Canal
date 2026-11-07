@@ -1,0 +1,96 @@
+"use client";
+
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Clapperboard, Library, Smile } from "lucide-react";
+import { api, type ApiCategoria, type ApiMeme, type ApiRoleta } from "@/lib/api";
+import { AttributesPanel } from "@/components/studio/AttributesPanel";
+import { MemesPanel } from "@/components/studio/MemesPanel";
+import { RoulettesPanel } from "@/components/studio/RoulettesPanel";
+
+type Tab = "atributos" | "memes" | "roletas";
+
+export function Studio() {
+  const [tab, setTab] = useState<Tab>("roletas");
+  const [atributos, setAtributos] = useState<ApiCategoria[]>([]);
+  const [memes, setMemes] = useState<ApiMeme[]>([]);
+  const [contagem, setContagem] = useState<{ tag: string; total: number }[]>([]);
+  const [roletas, setRoletas] = useState<ApiRoleta[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const reload = useCallback(async () => {
+    setError(null);
+    try {
+      const [attr, meme, roleta] = await Promise.all([
+        api<{ atributos: ApiCategoria[] }>("/api/v1/attributes"),
+        api<{ memes: ApiMeme[]; contagem_por_tag: { tag: string; total: number }[] }>("/api/v1/memes"),
+        api<{ roletas: ApiRoleta[] }>("/api/v1/roulettes"),
+      ]);
+      setAtributos(attr.atributos);
+      setMemes(meme.memes);
+      setContagem(meme.contagem_por_tag);
+      setRoletas(roleta.roletas);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Falha ao carregar o estúdio.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void reload();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [reload]);
+
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-line bg-panel/80 px-6 py-5 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs uppercase tracking-[0.28em] text-ember">9:16 · 1080×1920</p>
+            <h1 className="font-display text-3xl text-stone-50">RouletteForge Studio</h1>
+            <p className="mt-1 max-w-xl text-sm text-mist">
+              Catálogo de atributos, memes e roletas prontos para simular e renderizar sem abrir o painel.
+            </p>
+          </div>
+          <a href="/docs" className="rounded-full border border-line px-4 py-2 text-sm text-stone-200 hover:border-ember">
+            API / OpenAPI
+          </a>
+        </div>
+      </header>
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 lg:grid-cols-[220px_1fr]">
+        <nav className="flex gap-2 lg:flex-col">
+          <TabButton active={tab === "atributos"} onClick={() => setTab("atributos")} icon={<Library size={16} />} label="Atributos" />
+          <TabButton active={tab === "memes"} onClick={() => setTab("memes")} icon={<Smile size={16} />} label="Memes" />
+          <TabButton active={tab === "roletas"} onClick={() => setTab("roletas")} icon={<Clapperboard size={16} />} label="Roletas" />
+        </nav>
+        <main>
+          {error && <p className="mb-4 rounded-xl border border-red-900 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>}
+          {loading ? (
+            <p className="text-mist">Carregando catálogo…</p>
+          ) : tab === "atributos" ? (
+            <AttributesPanel atributos={atributos} onChange={reload} />
+          ) : tab === "memes" ? (
+            <MemesPanel memes={memes} contagem={contagem} onChange={reload} />
+          ) : (
+            <RoulettesPanel roletas={roletas} atributos={atributos} memes={memes} onChange={reload} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm ${active ? "bg-ember text-ink" : "bg-panel text-stone-200 hover:bg-white/5"}`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}

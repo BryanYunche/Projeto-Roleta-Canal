@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum TipoMidia {
+  IMAGE
+  GIF
+  VIDEO
+}
+
+model CategoriaAtributo {
+  id          String           @id @default(cuid())
+  titulo      String
+  icone       String
+  corDestaque String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  itens       ItemAtributo[]
+  roletas     RoletaCategoria[]
+}
+
+model ItemAtributo {
+  id          String            @id @default(cuid())
+  categoriaId String
+  categoria   CategoriaAtributo @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  ordem       Int
+  nome        String
+  corFundo    String
+  corLetra    String
+  tipoLetra   String
+  peso        Float
+  memeTag     String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([categoriaId, ordem])
+}
+
+model Tag {
+  id    String    @id @default(cuid())
+  nome  String    @unique
+  memes MemeTag[]
+}
+
+model MemeAsset {
+  id         String    @id @default(cuid())
+  titulo     String
+  arquivoUrl String
+  tipoMidia  TipoMidia
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  tags       MemeTag[]
+}
+
+model MemeTag {
+  memeId String
+  tagId  String
+  meme   MemeAsset @relation(fields: [memeId], references: [id], onDelete: Cascade)
+  tag    Tag       @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([memeId, tagId])
+}
+
+model RoletaConfig {
+  id                      String            @id @default(cuid())
+  nomeProjeto             String
+  corFundoVideo           String            @default("#000000")
+  corLetraGlobal          String            @default("#FFFFFF")
+  tempoGiroSegundos       Float             @default(4.5)
+  tempoMemeSegundos       Float             @default(0.7)
+  tempoTransicaoSegundos  Float             @default(0.8)
+  tempoFichaFinalSegundos Float             @default(4.0)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  categorias              RoletaCategoria[]
+}
+
+model RoletaCategoria {
+  roletaId    String
+  categoriaId String
+  ordem       Int
+  roleta      RoletaConfig      @relation(fields: [roletaId], references: [id], onDelete: Cascade)
+  categoria   CategoriaAtributo @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+
+  @@id([roletaId, categoriaId])
+  @@index([roletaId, ordem])
+}

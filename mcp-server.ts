@@ -1,0 +1,165 @@
+/**
+ * Servidor MCP (stdio) e CLI do RouletteForge.
+ *
+ * Protocolo:
+ *   npx tsx mcp-server.ts
+ *
+ * Linha de comando:
+ *   ROULETTE_API_URL=http://localhost:3000 npx tsx mcp-server.ts --call list_roulettes
+ *   npx tsx mcp-server.ts --call simulate_roulette '{"id":"..."}'
+ */
+import { createInterface } from "node:readline";
+
+const base = process.env.ROULETTE_API_URL ?? "http://localhost:3000";
+
+const tools = [
+  { name: "list_memes", description: "Lista memes. Filtre com tag.", inputSchema: { type: "object", properties: { tag: { type: "string" } } } },
+  { name: "create_meme", description: "Cadastra um meme por URL e tags.", inputSchema: { type: "object", properties: { titulo: { type: "string" }, arquivo_url: { type: "string" }, tipo_midia: { type: "string", enum: ["IMAGE", "GIF", "VIDEO"] }, tags: { type: "array", items: { type: "string" } } }, required: ["titulo", "arquivo_url", "tipo_midia", "tags"] } },
+  { name: "delete_meme", description: "Remove um meme pelo id.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "list_attributes", description: "Lista categorias de atributos com chances calculadas.", inputSchema: { type: "object", properties: {} } },
+  { name: "create_attribute", description: "Cria uma categoria e seus itens.", inputSchema: { type: "object", properties: { titulo: { type: "string" }, icone: { type: "string" }, cor_destaque: { type: "string" }, itens: { type: "array" } }, required: ["titulo", "icone", "cor_destaque", "itens"] } },
+  { name: "update_attribute", description: "Atualiza uma categoria e substitui a lista de itens.", inputSchema: { type: "object", properties: { id: { type: "string" }, titulo: { type: "string" }, icone: { type: "string" }, cor_destaque: { type: "string" }, itens: { type: "array" } }, required: ["id", "titulo", "icone", "cor_destaque", "itens"] } },
+  { name: "delete_attribute", description: "Remove uma categoria.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "list_roulettes", description: "Lista as roletas e a duração estimada.", inputSchema: { type: "object", properties: {} } },
+  { name: "create_roulette", description: "Cria uma roleta com categorias ordenadas.", inputSchema: { type: "object", properties: { nome_projeto: { type: "string" }, categoria_ids: { type: "array", items: { type: "string" } }, cor_fundo_video: { type: "string" }, cor_letra_global: { type: "string" }, tempo_giro_segundos: { type: "number" } }, required: ["nome_projeto", "categoria_ids"] } },
+  { name: "update_roulette", description: "Atualiza uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "delete_roulette", description: "Remove uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
+  { name: "simulate_roulette", description: "Sorteia a ficha, os memes e a duração exata.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" } }, required: ["id"] } },
+  { name: "render_roulette", description: "Renderiza o MP4 1080x1920 e devolve o caminho do arquivo.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, fps: { type: "number" } }, required: ["id"] } },
+];
+
+async function callTool(name: string, args: Record<string, unknown>) {
+  switch (name) {
+    case "list_memes":
+      return get(`/api/v1/memes${args.tag ? `?tag=${encodeURIComponent(String(args.tag))}` : ""}`);
+    case "create_meme":
+      return send("/api/v1/memes", "POST", args);
+    case "delete_meme":
+      return send(`/api/v1/memes/${args.id}`, "DELETE");
+    case "list_attributes":
+      return get("/api/v1/attributes");
+    case "create_attribute":
+      return send("/api/v1/attributes", "POST", args);
+    case "update_attribute":
+      return send(`/api/v1/attributes/${args.id}`, "PUT", args);
+    case "delete_attribute":
+      return send(`/api/v1/attributes/${args.id}`, "DELETE");
+    case "list_roulettes":
+      return get("/api/v1/roulettes");
+    case "create_roulette":
+      return send("/api/v1/roulettes", "POST", args);
+    case "update_roulette":
+      return send(`/api/v1/roulettes/${args.id}`, "PUT", args);
+    case "delete_roulette":
+      return send(`/api/v1/roulettes/${args.id}`, "DELETE");
+    case "simulate_roulette":
+      return send(`/api/v1/roulettes/${args.id}/simulate`, "POST", { seed: args.seed });
+    case "render_roulette":
+      return send(`/api/v1/roulettes/${args.id}/render`, "POST", { seed: args.seed, fps: args.fps ?? 30 });
+    default:
+      throw new Error(`Tool desconhecida: ${name}`);
+  }
+}
+
+async function get(pathname: string) {
+  const response = await fetch(base + pathname);
+  const data = await response.json();
+  if (!response.ok) throw new Error(JSON.stringify(data));
+  return data;
+}
+
+async function send(pathname: string, method: string, body?: unknown) {
+  const response = await fetch(base + pathname, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(JSON.stringify(data));
+  return data;
+}
+
+const callFlag = process.argv.indexOf("--call");
+if (callFlag !== -1) {
+  const name = process.argv[callFlag + 1];
+  const raw = process.argv[callFlag + 2] ?? "{}";
+  callTool(name, JSON.parse(raw) as Record<string, unknown>)
+    .then((result) => {
+      console.log(JSON.stringify(result, null, 2));
+    })
+    .catch((error: Error) => {
+      console.error(error.message);
+      process.exit(1);
+    });
+} else {
+  serveStdio();
+}
+
+function serveStdio() {
+  let buffer = Buffer.alloc(0);
+  process.stdin.on("data", (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (true) {
+      const text = buffer.toString("utf8");
+      if (text.startsWith("{") && !text.includes("Content-Length")) {
+        const end = text.indexOf("\n");
+        if (end === -1) return;
+        const line = text.slice(0, end);
+        buffer = Buffer.from(text.slice(end + 1));
+        void handle(JSON.parse(line));
+        continue;
+      }
+      const headerEnd = buffer.indexOf("\r\n\r\n");
+      if (headerEnd === -1) return;
+      const header = buffer.slice(0, headerEnd).toString("utf8");
+      const match = /Content-Length:\s*(\d+)/i.exec(header);
+      if (!match) return;
+      const length = Number(match[1]);
+      const start = headerEnd + 4;
+      if (buffer.length < start + length) return;
+      const body = buffer.slice(start, start + length).toString("utf8");
+      buffer = buffer.slice(start + length);
+      void handle(JSON.parse(body));
+    }
+  });
+  createInterface({ input: process.stdin });
+}
+
+async function handle(message: { id?: number; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } }) {
+  if (!message.method || message.id === undefined) return;
+  try {
+    if (message.method === "initialize") {
+      reply(message.id, {
+        protocolVersion: "2024-11-05",
+        capabilities: { tools: {} },
+        serverInfo: { name: "rouletteforge", version: "1.0.0" },
+      });
+      return;
+    }
+    if (message.method === "tools/list") {
+      reply(message.id, { tools });
+      return;
+    }
+    if (message.method === "tools/call") {
+      const result = await callTool(message.params?.name ?? "", message.params?.arguments ?? {});
+      reply(message.id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
+      return;
+    }
+    reply(message.id, { tools: [] });
+  } catch (error) {
+    errorReply(message.id, error instanceof Error ? error.message : "erro");
+  }
+}
+
+function reply(id: number, result: unknown) {
+  sendMessage({ jsonrpc: "2.0", id, result });
+}
+
+function errorReply(id: number, message: string) {
+  sendMessage({ jsonrpc: "2.0", id, error: { code: -32000, message } });
+}
+
+function sendMessage(payload: unknown) {
+  const json = JSON.stringify(payload);
+  process.stdout.write(`Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`);
+}

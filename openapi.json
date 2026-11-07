@@ -1,0 +1,145 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "RouletteForge Studio API",
+    "version": "1.0.0",
+    "description": "API headless para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. A chance_de_drop é calculada em tempo de execução: o maior peso vale 0.001, o menor vale 0.500 e o restante interpola 1/peso. Os ângulos normalizam essa chance para 360 graus."
+  },
+  "servers": [{ "url": "http://localhost:3000" }],
+  "paths": {
+    "/api/v1/memes": {
+      "get": {
+        "operationId": "listMemes",
+        "summary": "Lista memes e a contagem por tag",
+        "parameters": [{ "name": "tag", "in": "query", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Coleção de memes" } }
+      },
+      "post": {
+        "operationId": "createMeme",
+        "summary": "Cria um meme por JSON ou upload multipart",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/MemeInput" },
+              "example": { "titulo": "Gato Triste", "arquivo_url": "/memes/gato-triste.svg", "tipo_midia": "IMAGE", "tags": ["triste"] }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Meme criado" } }
+      },
+      "delete": {
+        "operationId": "deleteMeme",
+        "summary": "Remove um meme",
+        "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Removido" } }
+      }
+    },
+    "/api/v1/memes/{id}": {
+      "put": { "operationId": "updateMeme", "summary": "Atualiza um meme", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizado" } } },
+      "delete": { "operationId": "deleteMemeById", "summary": "Remove um meme pelo caminho", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removido" } } }
+    },
+    "/api/v1/attributes": {
+      "get": { "operationId": "listAttributes", "summary": "Lista categorias com chance_de_drop e ângulo", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Atributos" } } },
+      "post": { "operationId": "createAttribute", "summary": "Cria categoria e itens", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttributeInput" } } } }, "responses": { "201": { "description": "Criado" } } },
+      "put": { "operationId": "updateAttribute", "summary": "Atualiza categoria. O corpo precisa de id.", "responses": { "200": { "description": "Atualizado" } } },
+      "delete": { "operationId": "deleteAttribute", "summary": "Remove categoria", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Removido" } } }
+    },
+    "/api/v1/attributes/{id}": {
+      "put": { "operationId": "updateAttributeById", "summary": "Atualiza categoria e itens", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizado" } } },
+      "delete": { "operationId": "deleteAttributeById", "summary": "Remove categoria", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removido" } } }
+    },
+    "/api/v1/roulettes": {
+      "get": { "operationId": "listRoulettes", "summary": "Lista roletas com duração estimada", "responses": { "200": { "description": "Roletas" } } },
+      "post": { "operationId": "createRoulette", "summary": "Cria uma roleta", "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RouletteInput" } } } }, "responses": { "201": { "description": "Criada" } } },
+      "put": { "operationId": "updateRoulette", "summary": "Atualiza uma roleta. O corpo precisa de id.", "responses": { "200": { "description": "Atualizada" } } },
+      "delete": { "operationId": "deleteRoulette", "summary": "Remove uma roleta", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Removida" } } }
+    },
+    "/api/v1/roulettes/{id}": {
+      "get": { "operationId": "getRoulette", "summary": "Detalhe da roleta e banco de memes", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Roleta" } } },
+      "put": { "operationId": "updateRouletteById", "summary": "Atualiza a roleta", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizada" } } },
+      "delete": { "operationId": "deleteRouletteById", "summary": "Remove a roleta", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removida" } } }
+    },
+    "/api/v1/roulettes/{id}/simulate": {
+      "post": {
+        "operationId": "simulateRoulette",
+        "summary": "Sorteia a ficha, os memes e a duração exata",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" } } } } } },
+        "responses": { "200": { "description": "Ficha sorteada" } }
+      }
+    },
+    "/api/v1/roulettes/{id}/render": {
+      "post": {
+        "operationId": "renderRoulette",
+        "summary": "Renderiza MP4 1080x1920 sem interação humana",
+        "description": "Abre /render-view/{id} no Chromium headless, captura os quadros e muxa o áudio de ticks com FFmpeg. O JSON devolve o caminho absoluto em output/videos.",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }],
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" }, "fps": { "type": "integer", "minimum": 8, "maximum": 60, "default": 30 } } } } } },
+        "responses": { "200": { "description": "Caminho do MP4 e ficha usada na gravação" } }
+      }
+    },
+    "/api/v1/videos/{filename}": {
+      "get": { "operationId": "downloadVideo", "summary": "Baixa um MP4 gerado", "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "video/mp4" } } }
+    },
+    "/api/v1/openapi": {
+      "get": { "operationId": "openapi", "summary": "Este documento", "responses": { "200": { "description": "OpenAPI" } } }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+    },
+    "schemas": {
+      "MemeInput": {
+        "type": "object",
+        "required": ["titulo", "arquivo_url", "tipo_midia", "tags"],
+        "properties": {
+          "titulo": { "type": "string" },
+          "arquivo_url": { "type": "string" },
+          "tipo_midia": { "type": "string", "enum": ["IMAGE", "GIF", "VIDEO"] },
+          "tags": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "ItemInput": {
+        "type": "object",
+        "required": ["nome", "cor_fundo", "cor_letra", "tipo_letra", "peso"],
+        "properties": {
+          "id": { "type": "string" },
+          "nome": { "type": "string" },
+          "cor_fundo": { "type": "string" },
+          "cor_letra": { "type": "string" },
+          "tipo_letra": { "type": "string" },
+          "peso": { "type": "number", "exclusiveMinimum": 0 },
+          "meme_tag": { "type": ["string", "null"] }
+        }
+      },
+      "AttributeInput": {
+        "type": "object",
+        "required": ["titulo", "icone", "cor_destaque", "itens"],
+        "properties": {
+          "id": { "type": "string" },
+          "titulo": { "type": "string" },
+          "icone": { "type": "string" },
+          "cor_destaque": { "type": "string" },
+          "itens": { "type": "array", "items": { "$ref": "#/components/schemas/ItemInput" } }
+        }
+      },
+      "RouletteInput": {
+        "type": "object",
+        "required": ["nome_projeto", "categoria_ids"],
+        "properties": {
+          "id": { "type": "string" },
+          "nome_projeto": { "type": "string" },
+          "cor_fundo_video": { "type": "string", "default": "#000000" },
+          "cor_letra_global": { "type": "string", "default": "#FFFFFF" },
+          "tempo_giro_segundos": { "type": "number", "default": 4.5 },
+          "tempo_meme_segundos": { "type": "number", "default": 0.7 },
+          "tempo_transicao_segundos": { "type": "number", "default": 0.8 },
+          "tempo_ficha_final_segundos": { "type": "number", "default": 4 },
+          "categoria_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}
