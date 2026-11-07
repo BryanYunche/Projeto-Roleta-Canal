@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Clapperboard, Library, Smile } from "lucide-react";
-import { api, type ApiCategoria, type ApiMeme, type ApiRoleta } from "@/lib/api";
+import { api, type ApiCategoria, type ApiFaixa, type ApiMeme, type ApiRoleta } from "@/lib/api";
 import { AttributesPanel } from "@/components/studio/AttributesPanel";
 import { MemesPanel } from "@/components/studio/MemesPanel";
 import { RoulettesPanel } from "@/components/studio/RoulettesPanel";
@@ -15,21 +15,24 @@ export function Studio() {
   const [memes, setMemes] = useState<ApiMeme[]>([]);
   const [contagem, setContagem] = useState<{ tag: string; total: number }[]>([]);
   const [roletas, setRoletas] = useState<ApiRoleta[]>([]);
+  const [faixas, setFaixas] = useState<ApiFaixa[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [attr, meme, roleta] = await Promise.all([
+      const [attr, meme, roleta, tracks] = await Promise.all([
         api<{ atributos: ApiCategoria[] }>("/api/v1/attributes"),
         api<{ memes: ApiMeme[]; contagem_por_tag: { tag: string; total: number }[] }>("/api/v1/memes"),
         api<{ roletas: ApiRoleta[] }>("/api/v1/roulettes"),
+        api<{ faixas: ApiFaixa[] }>("/api/v1/tracks"),
       ]);
       setAtributos(attr.atributos);
       setMemes(meme.memes);
       setContagem(meme.contagem_por_tag);
       setRoletas(roleta.roletas);
+      setFaixas(tracks.faixas);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Falha ao carregar o estúdio.");
     } finally {
@@ -75,7 +78,7 @@ export function Studio() {
           ) : tab === "memes" ? (
             <MemesPanel memes={memes} contagem={contagem} onChange={reload} />
           ) : (
-            <RoulettesPanel roletas={roletas} atributos={atributos} memes={memes} onChange={reload} />
+            <RoulettesPanel roletas={roletas} atributos={atributos} memes={memes} faixas={faixas} onChange={reload} />
           )}
         </main>
       </div>

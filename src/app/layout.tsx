@@ -3,6 +3,10 @@ import "@fontsource/inter/500.css";
 import "@fontsource/inter/700.css";
 import "@fontsource/cinzel/700.css";
 import "@fontsource/montserrat/700.css";
+import "@fontsource/rajdhani/700.css";
+import "@fontsource/cinzel-decorative/700.css";
+import "@fontsource/bangers/400.css";
+import "@fontsource/vt323/400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

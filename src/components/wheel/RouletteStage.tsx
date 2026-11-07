@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { playTimeline } from "@/lib/audio/click";
+import { useEffect, useRef, useState } from "react";
+import { AudioManager } from "@/lib/audio/manager";
 import { simular } from "@/lib/roulette/engine";
-import type { MemeModel, RoletaModel } from "@/lib/roulette/types";
+import type { FaixaModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
 import { FRAME_H, FRAME_W, paintFrame } from "@/components/wheel/paint";
 
 let sharedAudio: AudioContext | null = null;
@@ -18,15 +18,20 @@ export function unlockAudio() {
 type Props = {
   roleta: RoletaModel;
   memes: MemeModel[];
+  faixas?: FaixaModel[];
   seed: number;
   mode?: "play" | "record";
   autoPlay?: boolean;
   className?: string;
 };
 
-export function RouletteStage({ roleta, memes, seed, mode = "play", autoPlay = false, className }: Props) {
+export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play", autoPlay = false, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imagesRef = useRef<Map<string, CanvasImageSource>>(new Map());
+  const skipRef = useRef(0);
+  const clockRef = useRef(0);
+  const managerRef = useRef<AudioManager | null>(null);
+  const [skippable, setSkippable] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -35,62 +40,95 @@ export function RouletteStage({ roleta, memes, seed, mode = "play", autoPlay = f
     if (!ctx) return;
     let cancel = false;
     let frame = 0;
-    let source: AudioBufferSourceNode | null = null;
-    const sim = simular(roleta, memes, seed);
-
+    skipRef.current = 0;
+    const sim = simular(roleta, memes, seed, faixas);
     const draw = (time: number) => {
       if (cancel) return;
       paintFrame(ctx, roleta, sim, time, imagesRef.current);
     };
-
     const boot = async () => {
       await Promise.all([
         document.fonts.load("700 48px Inter"),
         document.fonts.load("700 48px Cinzel"),
         document.fonts.load("700 48px Montserrat"),
+        document.fonts.load("700 48px Rajdhani"),
+        document.fonts.load("700 48px 'Cinzel Decorative'"),
+        document.fonts.load("400 64px Bangers"),
+        document.fonts.load("400 48px VT323"),
       ]);
       imagesRef.current = await loadImages(memes);
       if (cancel) return;
       draw(0);
       if (mode === "record") {
-        window.__forge = {
-          ready: true,
-          duration: sim.duracaoExata,
-          renderFrame: (time: number) => draw(time),
-        };
+        window.__forge = { ready: true, duration: sim.duracaoExata, renderFrame: (time: number) => draw(time) };
         return;
       }
       if (!autoPlay) return;
       const audio = unlockAudio();
       if (!audio) return;
-      const start = audio.currentTime + 0.06;
-      source = playTimeline(audio, sim.ticks, sim.duracaoExata, start);
+      const manager = new AudioManager(audio);
+      managerRef.current = manager;
+      const urls = [sim.faixa?.arquivoUrl, ...sim.hits.map((hit) => hit.meme?.audioUrl)].filter((url): url is string => Boolean(url));
+      await Promise.all(urls.map((url) => manager.load(url)));
+      if (cancel) return;
+      manager.startBgm(sim.faixa?.arquivoUrl ?? null);
+      const start = audio.currentTime;
       const loop = () => {
         if (cancel) return;
-        const time = audio.currentTime - start;
-        draw(Math.max(0, time));
+        const time = Math.max(0, audio.currentTime - start + skipRef.current);
+        clockRef.current = time;
+        draw(time);
+        const memePhase = sim.phases.find((phase) => phase.kind === "meme" && time >= phase.t0 && time < phase.t1);
+        const meme = memePhase && memePhase.kind === "meme" ? sim.hits[memePhase.index]?.meme : null;
+        setSkippable((current) => (current === Boolean(meme) ? current : Boolean(meme)));
+        manager.update(
+          time,
+          sim.duracaoExata,
+          roleta.volumeMusica,
+          roleta.fadeInSegundos,
+          roleta.fadeOutSegundos,
+          sim.ticks,
+          meme ? { key: `${memePhase?.t0}`, url: meme.audioUrl } : null,
+        );
         if (time < sim.duracaoExata) frame = requestAnimationFrame(loop);
+        else manager.stop();
       };
       frame = requestAnimationFrame(loop);
     };
-
     void boot();
     return () => {
       cancel = true;
       cancelAnimationFrame(frame);
-      source?.stop();
+      managerRef.current?.stop();
       if (mode === "record") delete window.__forge;
     };
-  }, [roleta, memes, seed, mode, autoPlay]);
+  }, [roleta, memes, faixas, seed, mode, autoPlay]);
 
+  const canvas = (
+    <canvas ref={canvasRef} id="forge-canvas" width={FRAME_W} height={FRAME_H} className={className} />
+  );
+  if (mode === "record") return canvas;
   return (
-    <canvas
-      ref={canvasRef}
-      id="forge-canvas"
-      width={FRAME_W}
-      height={FRAME_H}
-      className={className}
-    />
+    <div className="relative">
+      {canvas}
+      {skippable && (
+        <button
+          type="button"
+          className="absolute bottom-[8%] left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink"
+          onClick={() => {
+            const time = clockRef.current;
+            const sim = simular(roleta, memes, seed, faixas);
+            const live = sim.phases.find((entry) => entry.kind === "meme" && time >= entry.t0 && time < entry.t1);
+            if (!live) return;
+            skipRef.current += live.t1 - time;
+            managerRef.current?.stopMeme();
+            setSkippable(false);
+          }}
+        >
+          Pular meme
+        </button>
+      )}
+    </div>
   );
 }
 

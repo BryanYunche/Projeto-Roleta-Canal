@@ -1,5 +1,6 @@
 import { amostrar, formatPeso } from "@/lib/roulette/engine";
-import type { RoletaModel, Simulation } from "@/lib/roulette/types";
+import type { CategoriaModel, RoletaModel, Simulation, ThemeId } from "@/lib/roulette/types";
+import { paintThemeBackdrop, paintThemeFx, paintThemePointer, paintThemeRing, sliceStyle, themeFont } from "@/components/wheel/theme-paint";
 
 export const FRAME_W = 1080;
 export const FRAME_H = 1920;
@@ -21,12 +22,12 @@ export function paintFrame(
   images: Map<string, CanvasImageSource>,
 ) {
   const sample = amostrar(sim, time);
-  const bg = roleta.corFundoVideo || "#000000";
+  const theme = roleta.tema ?? "ANIME";
   ctx.clearRect(0, 0, FRAME_W, FRAME_H);
-  const wash = ctx.createRadialGradient(540, 860, 40, 540, 980, 1200);
-  wash.addColorStop(0, mix(bg, "#ffffff", 0.14));
-  wash.addColorStop(0.55, bg);
-  wash.addColorStop(1, mix(bg, "#000000", 0.45));
+  paintThemeBackdrop(ctx, theme, time);
+  const wash = ctx.createRadialGradient(540, 860, 40, 540, 980, 900);
+  wash.addColorStop(0, "rgba(255,255,255,0.05)");
+  wash.addColorStop(1, "rgba(0,0,0,0.28)");
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, FRAME_W, FRAME_H);
 
@@ -36,9 +37,19 @@ export function paintFrame(
   }
 
   const categoria = roleta.categorias[sample.index];
-  paintTop(ctx, roleta, categoria, sample);
-  paintWheel(ctx, categoria, sample.rotation);
-  paintPointer(ctx);
+  paintTop(ctx, roleta, categoria, sample, theme);
+  ctx.save();
+  if (theme === "TOON" && sample.landedAgo > 0 && sample.landedAgo < 0.45) {
+    const pulse = Math.sin((sample.landedAgo / 0.45) * Math.PI);
+    ctx.translate(470, 980);
+    ctx.scale(1 + pulse * 0.05, 1 - pulse * 0.04);
+    ctx.translate(-470, -980);
+  }
+  paintWheel(ctx, categoria, sample.rotation, theme, time);
+  paintThemeRing(ctx, theme, time, sample.landedAgo);
+  paintThemePointer(ctx, theme);
+  ctx.restore();
+  paintThemeFx(ctx, theme, time, sample.spinSpeed, sample.landedAgo);
   if (sample.meme && sample.memeAlpha > 0) {
     paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, images);
   }
@@ -52,6 +63,7 @@ function paintTop(
   roleta: RoletaModel,
   categoria: RoletaModel["categorias"][number],
   sample: Extract<ReturnType<typeof amostrar>, { scene: "wheel" }>,
+  theme: ThemeId,
 ) {
   round(ctx, 70, 64, 940, 280, 36);
   ctx.fillStyle = "rgba(10,8,7,0.78)";
@@ -64,7 +76,7 @@ function paintTop(
   ctx.font = "700 28px Inter";
   ctx.textAlign = "left";
   ctx.fillText("ATRIBUTO", 120, 128);
-  ctx.font = "700 54px Cinzel";
+  ctx.font = `700 54px ${themeFont(theme)}`;
   ctx.fillStyle = "#fff8ee";
   ctx.fillText(`${categoria.icone}  ${categoria.titulo}`, 120, 196);
 
@@ -77,7 +89,7 @@ function paintTop(
   ctx.fillText(label, 120, 286);
 }
 
-function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categorias"][number], rotation: number) {
+function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categorias"][number], rotation: number, theme: ThemeId, time: number) {
   const cx = 470;
   const cy = 980;
   const radius = 360;
@@ -100,8 +112,13 @@ function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categ
     ctx.closePath();
     ctx.fillStyle = item.corFundo;
     ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.55)";
-    ctx.lineWidth = 3;
+    const edge = sliceStyle(theme);
+    ctx.strokeStyle = edge.stroke;
+    ctx.lineWidth = edge.width;
+    if (theme === "Y2K" && sampleWinner(categoria, rotation) === item.id && Math.floor(time * 6) % 2 === 0) {
+      ctx.strokeStyle = "#ec4899";
+      ctx.lineWidth = 8;
+    }
     ctx.stroke();
 
     const mid = start + (end - start) / 2;
@@ -125,17 +142,6 @@ function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categ
   }
 
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + 8, 0, Math.PI * 2);
-  ctx.strokeStyle = "#1a140f";
-  ctx.lineWidth = 16;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius + 8, 0, Math.PI * 2);
-  ctx.strokeStyle = "#e39b45";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.beginPath();
   ctx.arc(cx, cy, 78, 0, Math.PI * 2);
   ctx.fillStyle = "#100e0c";
   ctx.fill();
@@ -143,25 +149,29 @@ function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categ
   ctx.strokeStyle = "#e39b45";
   ctx.stroke();
   ctx.fillStyle = "#fff8ee";
-  ctx.font = "700 22px Cinzel";
+  ctx.font = `700 22px ${themeFont(theme)}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("FORGE", cx, cy);
 }
 
-function paintPointer(ctx: CanvasRenderingContext2D) {
-  ctx.save();
-  ctx.translate(470, 548);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(24, 64);
-  ctx.lineTo(-24, 64);
-  ctx.closePath();
-  ctx.fillStyle = "#f8f1e4";
-  ctx.shadowColor = "rgba(0,0,0,0.45)";
-  ctx.shadowBlur = 12;
-  ctx.fill();
-  ctx.restore();
+export function paintPreview(ctx: CanvasRenderingContext2D, roleta: RoletaModel, categoria: CategoriaModel, rotation: number) {
+  const theme = roleta.tema ?? "ANIME";
+  paintThemeBackdrop(ctx, theme, rotation / 30);
+  paintWheel(ctx, categoria, rotation, theme, rotation / 30);
+  paintThemeRing(ctx, theme, rotation / 30, 0.2);
+  paintThemePointer(ctx, theme);
+  paintThemeFx(ctx, theme, rotation / 30, 0.4, 0.2);
+}
+
+function sampleWinner(categoria: CategoriaModel, rotation: number) {
+  let cursor = 0;
+  const local = ((-rotation % 360) + 360) % 360;
+  for (const item of categoria.itens) {
+    if (local >= cursor && local < cursor + item.angulo) return item.id;
+    cursor += item.angulo;
+  }
+  return categoria.itens.at(-1)?.id ?? "";
 }
 
 function paintMeme(

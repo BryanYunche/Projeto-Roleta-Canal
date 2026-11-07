@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "RouletteForge Studio API",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "description": "API headless para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. A chance_de_drop é calculada em tempo de execução: o maior peso vale 0.001, o menor vale 0.500 e o restante interpola 1/peso. Os ângulos normalizam essa chance para 360 graus."
   },
   "servers": [{ "url": "http://localhost:3000" }],
@@ -38,6 +38,11 @@
     "/api/v1/memes/{id}": {
       "put": { "operationId": "updateMeme", "summary": "Atualiza um meme", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizado" } } },
       "delete": { "operationId": "deleteMemeById", "summary": "Remove um meme pelo caminho", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removido" } } }
+    },
+    "/api/v1/tracks": {
+      "get": { "operationId": "listTracks", "summary": "Lista o catálogo de trilhas", "responses": { "200": { "description": "Faixas" } } },
+      "post": { "operationId": "createTrack", "summary": "Cadastra uma faixa por URL ou upload", "responses": { "201": { "description": "Faixa criada" } } },
+      "delete": { "operationId": "deleteTrack", "summary": "Remove uma faixa", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Removida" } } }
     },
     "/api/v1/attributes": {
       "get": { "operationId": "listAttributes", "summary": "Lista categorias com chance_de_drop e ângulo", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Atributos" } } },
@@ -98,7 +103,10 @@
           "titulo": { "type": "string" },
           "arquivo_url": { "type": "string" },
           "tipo_midia": { "type": "string", "enum": ["IMAGE", "GIF", "VIDEO"] },
-          "tags": { "type": "array", "items": { "type": "string" } }
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "audio_url": { "type": ["string", "null"] },
+          "default_duration_ms": { "type": "number", "default": 3500 },
+          "audio_duration_ms": { "type": ["number", "null"], "description": "Duração do áudio em milissegundos" }
         }
       },
       "ItemInput": {
@@ -110,7 +118,7 @@
           "cor_fundo": { "type": "string" },
           "cor_letra": { "type": "string" },
           "tipo_letra": { "type": "string" },
-          "peso": { "type": "number", "exclusiveMinimum": 0 },
+          "peso": { "type": "number", "minimum": 2, "maximum": 1000 },
           "meme_tag": { "type": ["string", "null"] }
         }
       },
@@ -137,6 +145,12 @@
           "tempo_meme_segundos": { "type": "number", "default": 0.7 },
           "tempo_transicao_segundos": { "type": "number", "default": 0.8 },
           "tempo_ficha_final_segundos": { "type": "number", "default": 4 },
+          "tema": { "type": "string", "enum": ["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"], "default": "ANIME" },
+          "modo_musica": { "type": "string", "enum": ["FIXA", "ALEATORIA", "SEM"], "default": "SEM" },
+          "faixa_id": { "type": ["string", "null"] },
+          "volume_musica": { "type": "number", "default": 0.45 },
+          "fade_in_segundos": { "type": "number", "default": 1.2 },
+          "fade_out_segundos": { "type": "number", "default": 1.4 },
           "categoria_ids": { "type": "array", "items": { "type": "string" } }
         }
       }

@@ -1,5 +1,5 @@
 import { decorateItems } from "@/lib/roulette/engine";
-import type { CategoriaModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
+import type { CategoriaModel, FaixaModel, MemeModel, RoletaModel, ThemeId, ModoMusica } from "@/lib/roulette/types";
 
 export type ApiMeme = {
   id: string;
@@ -7,6 +7,17 @@ export type ApiMeme = {
   arquivo_url: string;
   tipo_midia: MemeModel["tipoMidia"];
   tags: string[];
+  audio_url?: string | null;
+  default_duration_ms?: number;
+  audio_duration_ms?: number | null;
+};
+
+export type ApiFaixa = {
+  id: string;
+  nome: string;
+  arquivo_url: string;
+  duracao_segundos: number;
+  nativa: boolean;
 };
 
 export type ApiCategoria = {
@@ -36,6 +47,12 @@ export type ApiRoleta = {
   tempo_meme_segundos: number;
   tempo_transicao_segundos: number;
   tempo_ficha_final_segundos: number;
+  tema?: ThemeId;
+  modo_musica?: ModoMusica;
+  faixa_id?: string | null;
+  volume_musica?: number;
+  fade_in_segundos?: number;
+  fade_out_segundos?: number;
   categorias: ApiCategoria[];
   duracao_estimada: {
     atributos: number;
@@ -52,6 +69,19 @@ export function toMeme(meme: ApiMeme): MemeModel {
     arquivoUrl: meme.arquivo_url,
     tipoMidia: meme.tipo_midia,
     tags: meme.tags,
+    audioUrl: meme.audio_url ?? null,
+    defaultDurationMs: meme.default_duration_ms ?? 3500,
+    audioDurationMs: meme.audio_duration_ms ?? null,
+  };
+}
+
+export function toFaixa(faixa: ApiFaixa): FaixaModel {
+  return {
+    id: faixa.id,
+    nome: faixa.nome,
+    arquivoUrl: faixa.arquivo_url,
+    duracaoSegundos: faixa.duracao_segundos,
+    nativa: faixa.nativa,
   };
 }
 
@@ -85,6 +115,12 @@ export function toRoleta(roleta: ApiRoleta): RoletaModel {
     tempoMemeSegundos: roleta.tempo_meme_segundos,
     tempoTransicaoSegundos: roleta.tempo_transicao_segundos,
     tempoFichaFinalSegundos: roleta.tempo_ficha_final_segundos,
+    tema: roleta.tema ?? "ANIME",
+    modoMusica: roleta.modo_musica ?? "SEM",
+    faixaId: roleta.faixa_id ?? null,
+    volumeMusica: roleta.volume_musica ?? 0.45,
+    fadeInSegundos: roleta.fade_in_segundos ?? 1.2,
+    fadeOutSegundos: roleta.fade_out_segundos ?? 1.4,
     categorias: roleta.categorias.map(toCategoria),
   };
 }

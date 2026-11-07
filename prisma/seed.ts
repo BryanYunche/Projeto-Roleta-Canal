@@ -1,10 +1,15 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { PrismaClient, TipoMidia } from "@prisma/client";
+import { encodeWav } from "../src/lib/audio/wav";
 
 const prisma = new PrismaClient();
 
 async function main() {
   await prisma.roletaCategoria.deleteMany();
   await prisma.roletaConfig.deleteMany();
+  await prisma.faixaMusica.deleteMany();
+  const trilhas = await escreverTrilhas();
   await prisma.itemAtributo.deleteMany();
   await prisma.categoriaAtributo.deleteMany();
   await prisma.memeTag.deleteMany();
@@ -12,16 +17,23 @@ async function main() {
   await prisma.tag.deleteMany();
 
   const memes = [
-    { titulo: "Gato Triste", arquivoUrl: "/memes/gato-triste.svg", tipoMidia: TipoMidia.IMAGE, tags: ["triste"] },
-    { titulo: "Esqueleto Rindo", arquivoUrl: "/memes/esqueleto-rindo.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado"] },
-    { titulo: "Olhos Surpresos", arquivoUrl: "/memes/olhos-surpresos.svg", tipoMidia: TipoMidia.IMAGE, tags: ["surpreso"] },
-    { titulo: "Suor Ansioso", arquivoUrl: "/memes/suor-ansioso.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ansioso"] },
-    { titulo: "Rock Eyebrow", arquivoUrl: "/memes/rock-eyebrow.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado", "surpreso"] },
+    { titulo: "Gato Triste", arquivoUrl: "/memes/gato-triste.svg", tipoMidia: TipoMidia.IMAGE, tags: ["triste"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
+    { titulo: "Esqueleto Rindo", arquivoUrl: "/memes/esqueleto-rindo.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado"], audioUrl: "/audio/meme-fanfarra.wav", defaultDurationMs: 3500, audioDurationMs: 2200 },
+    { titulo: "Olhos Surpresos", arquivoUrl: "/memes/olhos-surpresos.svg", tipoMidia: TipoMidia.IMAGE, tags: ["surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
+    { titulo: "Suor Ansioso", arquivoUrl: "/memes/suor-ansioso.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ansioso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
+    { titulo: "Rock Eyebrow", arquivoUrl: "/memes/rock-eyebrow.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado", "surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
   ];
 
   for (const meme of memes) {
     const row = await prisma.memeAsset.create({
-      data: { titulo: meme.titulo, arquivoUrl: meme.arquivoUrl, tipoMidia: meme.tipoMidia },
+      data: {
+        titulo: meme.titulo,
+        arquivoUrl: meme.arquivoUrl,
+        tipoMidia: meme.tipoMidia,
+        audioUrl: meme.audioUrl,
+        defaultDurationMs: meme.defaultDurationMs,
+        audioDurationMs: meme.audioDurationMs,
+      },
     });
     for (const nome of meme.tags) {
       const tag = await prisma.tag.upsert({ where: { nome }, update: {}, create: { nome } });
@@ -60,6 +72,11 @@ async function main() {
       tempoMemeSegundos: 0.7,
       tempoTransicaoSegundos: 0.8,
       tempoFichaFinalSegundos: 4,
+      tema: "ANIME",
+      modoMusica: "ALEATORIA",
+      volumeMusica: 0.4,
+      fadeInSegundos: 1.2,
+      fadeOutSegundos: 1.5,
       categorias: {
         create: [
           { categoriaId: raca, ordem: 0 },
@@ -69,6 +86,59 @@ async function main() {
       },
     },
   });
+
+  const afinidade = await categoria("Afinidade", "🔮", "#e39b45", [
+    item("Pó", 2, "triste", "#64748b", "#f8fafc", "Inter"),
+    item("Faísca", 8, null, "#eab308", "#1c1917", "Rajdhani"),
+    item("Chama", 20, null, "#ea580c", "#fff7ed", "Montserrat"),
+    item("Relâmpago", 60, null, "#0284c7", "#f0f9ff", "Rajdhani"),
+    item("Eclipse", 200, null, "#6d28d9", "#f5f3ff", "Cinzel"),
+    item("Origem", 1000, "engraçado", "#f5d061", "#1a1206", "Cinzel"),
+  ]);
+  await prisma.roletaConfig.create({
+    data: {
+      nomeProjeto: "Laboratório v2",
+      corFundoVideo: "#100c18",
+      corLetraGlobal: "#fff8ee",
+      tema: "RPG",
+      modoMusica: "FIXA",
+      faixaId: trilhas[0],
+      volumeMusica: 0.45,
+      fadeInSegundos: 0.8,
+      fadeOutSegundos: 1.2,
+      categorias: { create: [{ categoriaId: afinidade, ordem: 0 }] },
+    },
+  });
+}
+
+async function escreverTrilhas() {
+  const arcana = await loop("bgm-arcana.wav", 8, (t) => Math.sin(t * 220) * 0.18 + Math.sin(t * 330) * 0.1 + Math.sin(t * 110) * 0.16);
+  const astral = await loop("bgm-astral.wav", 8, (t) => Math.sin(t * 440) * 0.12 + Math.sin(t * 554) * 0.08 * (0.5 + 0.5 * Math.sin(t * 3)) + Math.sin(t * 220) * 0.1);
+  const marmore = await loop("bgm-marmore.wav", 8, (t) => Math.sin(t * 196) * 0.16 + Math.sin(t * 247) * 0.1 + Math.sin(t * 392) * 0.05);
+  await loop("meme-fanfarra.wav", 2.2, (t) => Math.sin(t * (520 + t * 180)) * Math.exp(-t * 0.7) * 0.45);
+  const rows = [
+    { nome: "Runas Arcana", ...arcana },
+    { nome: "Prisma Astral", ...astral },
+    { nome: "Mármore Solar", ...marmore },
+  ];
+  const ids: string[] = [];
+  for (const row of rows) {
+    const created = await prisma.faixaMusica.create({
+      data: { nome: row.nome, arquivoUrl: row.url, duracaoSegundos: row.duracao, nativa: true },
+    });
+    ids.push(created.id);
+  }
+  return ids;
+}
+
+async function loop(name: string, seconds: number, voice: (t: number) => number) {
+  const rate = 22050;
+  const samples = new Float32Array(Math.floor(rate * seconds));
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.max(-1, Math.min(1, voice(i / rate)));
+  const dir = path.join(process.cwd(), "public", "audio");
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, name), encodeWav(samples, rate));
+  return { url: `/audio/${name}`, duracao: seconds };
 }
 
 function item(nome: string, peso: number, memeTag: string | null, corFundo: string, corLetra: string, tipoLetra: string) {

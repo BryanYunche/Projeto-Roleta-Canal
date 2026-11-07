@@ -1,8 +1,10 @@
 import { fail, json, options, readJson } from "@/server/http";
 import { createMeme, deleteMeme, listMemes, memeJson, tagCounts } from "@/server/catalog";
 import { memeInput } from "@/server/schemas";
+import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import ffmpegStatic from "ffmpeg-static";
 
 export const runtime = "nodejs";
 export function OPTIONS() { return options(); }
@@ -26,12 +28,29 @@ export async function POST(request: Request) {
         .filter(Boolean);
       let arquivo = String(form.get("arquivo_url") ?? "").trim();
       let tipo = String(form.get("tipo_midia") ?? "IMAGE").toUpperCase();
+      let audio = String(form.get("audio_url") ?? "").trim();
+      const audioFile = form.get("audio");
       if (file instanceof File && file.size > 0) {
         const saved = await saveUpload(file);
         arquivo = saved.url;
         tipo = saved.tipo;
       }
-      const parsed = memeInput.safeParse({ titulo, arquivo_url: arquivo, tipo_midia: tipo, tags });
+      let audioDuration: number | null = null;
+      if (audioFile instanceof File && audioFile.size > 0) {
+        const saved = await saveUpload(audioFile);
+        audio = saved.url;
+        const seconds = await probeSeconds(path.join(process.cwd(), "public", saved.url.replace(/^\//, "")));
+        audioDuration = seconds == null ? null : Math.round(seconds * 1000);
+      }
+      const parsed = memeInput.safeParse({
+        titulo,
+        arquivo_url: arquivo,
+        tipo_midia: tipo,
+        tags,
+        audio_url: audio || null,
+        default_duration_ms: Number(form.get("default_duration_ms") ?? 3500),
+        audio_duration_ms: audioDuration,
+      });
       if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Payload inválido.");
       const meme = await createMeme(parsed.data);
       return json({ meme: memeJson(meme) }, 201);
@@ -66,6 +85,20 @@ async function targetId(request: Request) {
   } catch {
     return null;
   }
+}
+
+async function probeSeconds(file: string) {
+  const bin = typeof ffmpegStatic === "string" ? ffmpegStatic : "";
+  if (!bin) return null;
+  const stderr = await new Promise<string>((resolve) => {
+    const child = spawn(bin, ["-i", file, "-f", "null", "-"], { stdio: ["ignore", "ignore", "pipe"] });
+    let text = "";
+    child.stderr.on("data", (chunk) => { text += String(chunk); });
+    child.on("close", () => resolve(text));
+  });
+  const match = /Duration:\s(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+  if (!match) return null;
+  return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
 async function saveUpload(file: File) {

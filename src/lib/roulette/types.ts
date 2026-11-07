@@ -13,12 +13,26 @@ export type ItemModel = {
   angulo: number;
 };
 
+export type ThemeId = "RPG" | "ANIME" | "MITOLOGIA" | "TOON" | "Y2K";
+export type ModoMusica = "FIXA" | "ALEATORIA" | "SEM";
+
 export type MemeModel = {
   id: string;
   titulo: string;
   arquivoUrl: string;
   tipoMidia: TipoMidia;
   tags: string[];
+  audioUrl: string | null;
+  defaultDurationMs: number;
+  audioDurationMs: number | null;
+};
+
+export type FaixaModel = {
+  id: string;
+  nome: string;
+  arquivoUrl: string;
+  duracaoSegundos: number;
+  nativa: boolean;
 };
 
 export type CategoriaModel = {
@@ -38,6 +52,12 @@ export type RoletaModel = {
   tempoMemeSegundos: number;
   tempoTransicaoSegundos: number;
   tempoFichaFinalSegundos: number;
+  tema: ThemeId;
+  modoMusica: ModoMusica;
+  faixaId: string | null;
+  volumeMusica: number;
+  fadeInSegundos: number;
+  fadeOutSegundos: number;
   categorias: CategoriaModel[];
 };
 
@@ -75,6 +95,7 @@ export type Simulation = {
   estimativa: DuracaoEstimada;
   phases: Phase[];
   ticks: number[];
+  faixa: FaixaModel | null;
 };
 
 export type SliceGeom = {
@@ -98,6 +119,8 @@ export type Sample =
       power: number;
       footer: string | null;
       pointerItem: ItemModel | null;
+      spinSpeed: number;
+      landedAgo: number;
     }
   | {
       scene: "finale";

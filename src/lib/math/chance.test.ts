@@ -29,10 +29,23 @@ close(
 );
 
 const memes: MemeModel[] = [
-  { id: "m1", titulo: "Triste", arquivoUrl: "/a.svg", tipoMidia: "IMAGE", tags: ["triste"] },
-  { id: "m2", titulo: "Riso", arquivoUrl: "/b.svg", tipoMidia: "IMAGE", tags: ["engraçado", "surpreso"] },
-  { id: "m3", titulo: "Choque", arquivoUrl: "/c.svg", tipoMidia: "IMAGE", tags: ["surpreso"] },
+  meme("m1", "Triste", ["triste"]),
+  meme("m2", "Riso", ["engraçado", "surpreso"]),
+  meme("m3", "Choque", ["surpreso"]),
 ];
+
+function meme(id: string, titulo: string, tags: string[]): MemeModel {
+  return {
+    id,
+    titulo,
+    arquivoUrl: `/${id}.svg`,
+    tipoMidia: "IMAGE",
+    tags,
+    audioUrl: null,
+    defaultDurationMs: 700,
+    audioDurationMs: null,
+  };
+}
 
 const roleta: RoletaModel = {
   id: "r1",
@@ -43,6 +56,12 @@ const roleta: RoletaModel = {
   tempoMemeSegundos: 0.7,
   tempoTransicaoSegundos: 0.8,
   tempoFichaFinalSegundos: 4,
+  tema: "ANIME",
+  modoMusica: "SEM",
+  faixaId: null,
+  volumeMusica: 0.4,
+  fadeInSegundos: 1,
+  fadeOutSegundos: 1,
   categorias: [
     {
       id: "c1",

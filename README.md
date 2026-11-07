@@ -14,7 +14,7 @@ npx playwright install chromium
 npm run dev
 ```
 
-Abra `http://localhost:3000`. O seed cria a roleta **Canal Anime Dark #1**, três categorias e cinco memes SVG.
+Abra `http://localhost:3000`. O seed cria a roleta **Canal Anime Dark #1**, o laboratório com seis pesos de 2 a 1000, três trilhas nativas e cinco memes. O meme do esqueleto traz áudio de 2,2s; o gato triste fica 3,5s sem áudio. Cada roleta escolhe um dos cinco temas e o modo de música (fixa, aleatória ou só efeitos).
 
 ## Render headless
 

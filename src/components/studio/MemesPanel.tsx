@@ -20,6 +20,9 @@ export function MemesPanel({
   const [tags, setTags] = useState<string[]>(["engraçado"]);
   const [custom, setCustom] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [audioUrl, setAudioUrl] = useState("");
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [duration, setDuration] = useState(3500);
   const [message, setMessage] = useState<string | null>(null);
 
   function toggle(tag: string) {
@@ -36,12 +39,22 @@ export function MemesPanel({
         form.set("titulo", titulo);
         form.set("tags", allTags.join(","));
         form.set("tipo_midia", tipo);
+        form.set("default_duration_ms", String(duration));
+        if (audioFile) form.set("audio", audioFile);
+        else if (audioUrl) form.set("audio_url", audioUrl);
         form.set("file", file);
         await api("/api/v1/memes", { method: "POST", body: form });
       } else {
         await api("/api/v1/memes", {
           method: "POST",
-          body: JSON.stringify({ titulo, arquivo_url: url, tipo_midia: tipo, tags: allTags }),
+          body: JSON.stringify({
+            titulo,
+            arquivo_url: url,
+            tipo_midia: tipo,
+            tags: allTags,
+            audio_url: audioUrl || null,
+            default_duration_ms: duration,
+          }),
         });
       }
       setTitulo("");
@@ -66,6 +79,11 @@ export function MemesPanel({
         <input required placeholder="Título" className="w-full rounded-lg border border-line bg-ink px-3 py-2" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
         <input placeholder="URL do arquivo" className="w-full rounded-lg border border-line bg-ink px-3 py-2" value={url} onChange={(e) => setUrl(e.target.value)} />
         <input type="file" accept="image/*,video/*,.gif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm text-mist" />
+        <input placeholder="URL do áudio (opcional)" className="w-full rounded-lg border border-line bg-ink px-3 py-2" value={audioUrl} onChange={(e) => setAudioUrl(e.target.value)} />
+        <input type="file" accept="audio/*" onChange={(e) => setAudioFile(e.target.files?.[0] ?? null)} className="text-sm text-mist" />
+        <label className="text-sm text-mist">Duração sem áudio (ms)
+          <input type="number" min={200} className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+        </label>
         <select className="w-full rounded-lg border border-line bg-ink px-3 py-2" value={tipo} onChange={(e) => setTipo(e.target.value as ApiMeme["tipo_midia"])}>
           <option value="IMAGE">IMAGE</option>
           <option value="GIF">GIF</option>
@@ -103,7 +121,7 @@ export function MemesPanel({
                 <h3 className="font-semibold">{meme.titulo}</h3>
                 <button className="text-xs text-red-300" onClick={() => void remove(meme.id)}>Excluir</button>
               </div>
-              <p className="text-xs uppercase text-mist">{meme.tipo_midia}</p>
+              <p className="text-xs uppercase text-mist">{meme.tipo_midia}{meme.audio_url ? " · com áudio" : ` · ${(meme.default_duration_ms ?? 3500) / 1000}s`}</p>
               <div className="flex flex-wrap gap-1">
                 {meme.tags.map((tag) => <span key={tag} className="rounded-full bg-ember/15 px-2 py-0.5 text-xs text-ember">{tag}</span>)}
               </div>

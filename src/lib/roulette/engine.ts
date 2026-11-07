@@ -2,6 +2,7 @@ import { dropChances, easeOutQuart, easeOutQuartDerivative, mod, normalizeChance
 import type {
   CategoriaModel,
   DuracaoEstimada,
+  FaixaModel,
   ItemModel,
   MemeModel,
   Phase,
@@ -51,18 +52,28 @@ export function tagAtiva(item: { memeTag: string | null }, memes: MemeModel[]) {
   return memes.some((meme) => meme.tags.includes(item.memeTag!));
 }
 
+export function duracaoMemeSegundos(meme: MemeModel) {
+  if (meme.audioUrl && meme.audioDurationMs && meme.audioDurationMs > 0) return meme.audioDurationMs / 1000;
+  return Math.max(0.2, (meme.defaultDurationMs || 3500) / 1000);
+}
+
 export function estimarDuracao(roleta: RoletaModel, memes: MemeModel[]): DuracaoEstimada {
   const n = roleta.categorias.length;
   const tempoBase =
     n * (roleta.tempoGiroSegundos + roleta.tempoTransicaoSegundos) + roleta.tempoFichaFinalSegundos;
-  const atributosComTagAtiva = roleta.categorias.filter((categoria) =>
-    categoria.itens.some((item) => tagAtiva(item, memes)),
-  ).length;
+  let extra = 0;
+  let atributosComTagAtiva = 0;
+  for (const categoria of roleta.categorias) {
+    const pool = memes.filter((meme) => categoria.itens.some((item) => item.memeTag && meme.tags.includes(item.memeTag)));
+    if (pool.length === 0) continue;
+    atributosComTagAtiva += 1;
+    extra += Math.max(...pool.map(duracaoMemeSegundos));
+  }
   return {
     atributos: n,
     atributosComTagAtiva,
     tempoBase,
-    tempoMaximo: tempoBase + atributosComTagAtiva * roleta.tempoMemeSegundos,
+    tempoMaximo: tempoBase + extra,
   };
 }
 
@@ -134,7 +145,13 @@ export function escolherMeme(tag: string | null, memes: MemeModel[], rand: () =>
   return pool[index];
 }
 
-export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number): Simulation {
+export function escolherFaixa(roleta: RoletaModel, faixas: FaixaModel[], rand: () => number) {
+  if (roleta.modoMusica === "SEM" || faixas.length === 0) return null;
+  if (roleta.modoMusica === "FIXA") return faixas.find((faixa) => faixa.id === roleta.faixaId) ?? null;
+  return faixas[Math.min(faixas.length - 1, Math.floor(rand() * faixas.length))];
+}
+
+export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = []): Simulation {
   if (roleta.categorias.length === 0) {
     throw new Error("A roleta precisa de pelo menos uma categoria.");
   }
@@ -174,7 +191,7 @@ export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number): 
     clock = spinEnd;
 
     if (meme) {
-      const memeEnd = clock + roleta.tempoMemeSegundos;
+      const memeEnd = clock + duracaoMemeSegundos(meme);
       phases.push({ kind: "meme", index, t0: clock, t1: memeEnd, memeId: meme.id });
       clock = memeEnd;
     }
@@ -196,6 +213,7 @@ export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number): 
     estimativa: estimarDuracao(roleta, memes),
     phases,
     ticks,
+    faixa: escolherFaixa(roleta, faixas, rand),
   };
 }
 
@@ -247,13 +265,17 @@ export function amostrar(sim: Simulation, time: number): Sample {
 
   const hit = sim.hits[phase.index];
   const slices = slicesOf(hit.categoria.itens);
+  const spin = sim.phases.find((entry) => entry.kind === "spin" && entry.index === phase.index);
   let rotation = hit.toRot;
   let reveal = true;
+  let spinSpeed = 0;
   if (phase.kind === "spin") {
     const p = (t - phase.t0) / (phase.t1 - phase.t0);
     rotation = phase.fromRot + (phase.toRot - phase.fromRot) * easeOutQuart(p);
-    reveal = easeOutQuartDerivative(p) < 1.15;
+    spinSpeed = easeOutQuartDerivative(p);
+    reveal = spinSpeed < 1.15;
   }
+  const landedAgo = spin ? Math.max(0, t - spin.t1) : 0;
   const pointer = slices[sliceIndexAt(slices, rotation)]?.item ?? null;
   let meme: MemeModel | null = null;
   let memeScale = 1;
@@ -279,5 +301,7 @@ export function amostrar(sim: Simulation, time: number): Sample {
     power,
     footer,
     pointerItem: pointer,
+    spinSpeed,
+    landedAgo,
   };
 }

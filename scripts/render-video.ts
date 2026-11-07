@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { chromium } from "playwright";
 import ffmpegStatic from "ffmpeg-static";
 import { timelineWav } from "../src/lib/audio/wav";
 import { simular } from "../src/lib/roulette/engine";
-import { toMeme, toRoleta, type ApiMeme, type ApiRoleta } from "../src/lib/api";
+import { toFaixa, toMeme, toRoleta, type ApiFaixa, type ApiMeme, type ApiRoleta } from "../src/lib/api";
 
 const args = readArgs(process.argv.slice(2));
 const base = args.base ?? "http://localhost:3000";
@@ -23,12 +24,13 @@ main().catch((error) => {
 async function main() {
 const payload = await fetch(`${base}/api/v1/roulettes/${id}`).then(async (response) => {
   if (!response.ok) throw new Error(await response.text());
-  return response.json() as Promise<{ roleta: ApiRoleta; memes: ApiMeme[] }>;
+  return response.json() as Promise<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas?: ApiFaixa[] }>;
 });
 
 const roleta = toRoleta(payload.roleta);
 const memes = payload.memes.map(toMeme);
-const sim = simular(roleta, memes, seed);
+const faixas = (payload.faixas ?? []).map(toFaixa);
+const sim = simular(roleta, memes, seed, faixas);
 const frames = Math.max(1, Math.ceil(sim.duracaoExata * fps - 1e-6));
 const videoDuration = frames / fps;
 const temp = await mkdtemp(path.join(tmpdir(), "forge-"));
@@ -56,20 +58,24 @@ try {
 const wav = path.join(temp, "ticks.wav");
 await writeFile(wav, timelineWav(sim.ticks, videoDuration));
 await mkdir(path.dirname(out), { recursive: true });
-await runFfmpeg([
-  "-y",
-  "-framerate", String(fps),
-  "-i", path.join(temp, "f%05d.jpg"),
-  "-i", wav,
-  "-t", videoDuration.toFixed(3),
-  "-c:v", "libx264",
-  "-pix_fmt", "yuv420p",
-  "-r", String(fps),
-  "-c:a", "aac",
-  "-b:a", "160k",
-  "-movflags", "+faststart",
+await runFfmpeg(muxArgs({
+  frames: path.join(temp, "f%05d.jpg"),
+  ticks: wav,
   out,
-]);
+  fps,
+  duration: videoDuration,
+  bgm: sim.faixa ? publicFile(sim.faixa.arquivoUrl) : null,
+  volume: roleta.volumeMusica,
+  fadeIn: roleta.fadeInSegundos,
+  fadeOut: roleta.fadeOutSegundos,
+  memes: sim.phases.flatMap((phase) => {
+    if (phase.kind !== "meme" || !phase.memeId) return [];
+    const meme = memes.find((item) => item.id === phase.memeId);
+    if (!meme?.audioUrl) return [];
+    const file = publicFile(meme.audioUrl);
+    return file ? [{ file, start: phase.t0 }] : [];
+  }),
+}));
 await rm(temp, { recursive: true, force: true });
 console.log(`RESULT ${JSON.stringify({ arquivo: path.resolve(out), frames, fps, duracao: videoDuration })}`);
 }
@@ -83,6 +89,64 @@ function readArgs(list: string[]) {
   const out: Record<string, string> = {};
   for (let i = 0; i < list.length; i += 2) out[list[i].replace(/^--/, "")] = list[i + 1];
   return out;
+}
+
+function publicFile(url: string) {
+  if (!url.startsWith("/")) return null;
+  const file = path.join(process.cwd(), "public", url.replace(/^\//, ""));
+  return existsSync(file) ? file : null;
+}
+
+function muxArgs(input: {
+  frames: string;
+  ticks: string;
+  out: string;
+  fps: number;
+  duration: number;
+  bgm: string | null;
+  volume: number;
+  fadeIn: number;
+  fadeOut: number;
+  memes: { file: string; start: number }[];
+}) {
+  const args = ["-y", "-framerate", String(input.fps), "-i", input.frames, "-i", input.ticks];
+  const chains: string[] = [];
+  if (input.bgm) {
+    args.push("-stream_loop", "-1", "-i", input.bgm);
+    const fadeOut = Math.min(input.fadeOut, input.duration);
+    const fadeStart = Math.max(0, input.duration - fadeOut);
+    chains.push(`[2:a]volume=${input.volume},afade=t=in:st=0:d=${Math.max(0.01, input.fadeIn)},afade=t=out:st=${fadeStart.toFixed(3)}:d=${Math.max(0.01, fadeOut)},atrim=0:${input.duration.toFixed(3)},asetpts=PTS-STARTPTS[bgm]`);
+  }
+  input.memes.forEach((meme, index) => {
+    args.push("-i", meme.file);
+    const inputIndex = 2 + (input.bgm ? 1 : 0) + index;
+    const delay = Math.round(meme.start * 1000);
+    chains.push(`[${inputIndex}:a]adelay=${delay}|${delay},apad,atrim=0:${input.duration.toFixed(3)}[m${index}]`);
+  });
+  const graph = chains.length === 0
+    ? "[1:a]anull[a]"
+    : `${chains.join(";")};${namedMix(input.bgm != null, input.memes.length)}`;
+  args.push(
+    "-filter_complex", graph,
+    "-map", "0:v",
+    "-map", "[a]",
+    "-t", input.duration.toFixed(3),
+    "-c:v", "libx264",
+    "-pix_fmt", "yuv420p",
+    "-r", String(input.fps),
+    "-c:a", "aac",
+    "-b:a", "160k",
+    "-movflags", "+faststart",
+    input.out,
+  );
+  return args;
+}
+
+function namedMix(hasBgm: boolean, memeCount: number) {
+  const sources = ["[1:a]"];
+  if (hasBgm) sources.push("[bgm]");
+  for (let i = 0; i < memeCount; i++) sources.push(`[m${i}]`);
+  return `${sources.join("")}amix=inputs=${sources.length}:duration=first:normalize=0:dropout_transition=0[a]`;
 }
 
 function runFfmpeg(args: string[]) {

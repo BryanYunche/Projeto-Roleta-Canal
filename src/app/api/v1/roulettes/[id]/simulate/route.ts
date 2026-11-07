@@ -1,5 +1,5 @@
 import { fail, json, options, readJson } from "@/server/http";
-import { fichaJson, getRoleta, listMemes } from "@/server/catalog";
+import { fichaJson, getRoleta, listFaixas, listMemes } from "@/server/catalog";
 import { simulateInput } from "@/server/schemas";
 
 export const runtime = "nodejs";
@@ -13,10 +13,10 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Payload inválido.");
   const roleta = await getRoleta(id);
   if (!roleta) return fail("Roleta não encontrada.", 404);
-  const memes = await listMemes();
+  const [memes, faixas] = await Promise.all([listMemes(), listFaixas()]);
   const seed = parsed.data.seed ?? Math.floor(Math.random() * 1_000_000_000);
   try {
-    return json({ roleta_id: id, ficha: fichaJson(roleta, memes, seed) });
+    return json({ roleta_id: id, ficha: fichaJson(roleta, memes, seed, faixas) });
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Falha na simulação.");
   }

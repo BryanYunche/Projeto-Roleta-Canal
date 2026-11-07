@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Clapperboard, Play } from "lucide-react";
-import { api, toMeme, toRoleta, type ApiCategoria, type ApiMeme, type ApiRoleta } from "@/lib/api";
+import { api, toFaixa, toMeme, toRoleta, type ApiCategoria, type ApiFaixa, type ApiMeme, type ApiRoleta } from "@/lib/api";
 import { estimarDuracao } from "@/lib/roulette/engine";
+import type { ModoMusica, ThemeId } from "@/lib/roulette/types";
 import { RouletteStage, unlockAudio } from "@/components/wheel/RouletteStage";
+import { ThemeLive } from "@/components/studio/ThemeLive";
 
 type Draft = {
   id?: string;
@@ -15,6 +17,12 @@ type Draft = {
   tempo_meme_segundos: number;
   tempo_transicao_segundos: number;
   tempo_ficha_final_segundos: number;
+  tema: ThemeId;
+  modo_musica: ModoMusica;
+  faixa_id: string | null;
+  volume_musica: number;
+  fade_in_segundos: number;
+  fade_out_segundos: number;
   categoria_ids: string[];
 };
 
@@ -22,11 +30,13 @@ export function RoulettesPanel({
   roletas,
   atributos,
   memes,
+  faixas,
   onChange,
 }: {
   roletas: ApiRoleta[];
   atributos: ApiCategoria[];
   memes: ApiMeme[];
+  faixas: ApiFaixa[];
   onChange: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState<Draft | null>(roletas[0] ? fromApi(roletas[0]) : null);
@@ -156,6 +166,12 @@ export function RoulettesPanel({
             tempo_meme_segundos: 0.7,
             tempo_transicao_segundos: 0.8,
             tempo_ficha_final_segundos: 4,
+            tema: "ANIME",
+            modo_musica: "ALEATORIA",
+            faixa_id: faixas[0]?.id ?? null,
+            volume_musica: 0.45,
+            fade_in_segundos: 1.2,
+            fade_out_segundos: 1.4,
             categoria_ids: atributos.slice(0, 1).map((item) => item.id),
           })}>Criar outra</button>
         </div>
@@ -198,6 +214,36 @@ export function RoulettesPanel({
                 ))}
               </div>
             </div>
+            <div className="md:col-span-2 rounded-2xl border border-line p-3">
+              <ThemeLive
+                draft={fakeRoleta(draft, draft.categoria_ids.map((id) => atributos.find((item) => item.id === id)).filter((item): item is ApiCategoria => Boolean(item)))}
+                categorias={draft.categoria_ids.map((id) => atributos.find((item) => item.id === id)).filter((item): item is ApiCategoria => Boolean(item))}
+                onTheme={(tema) => setDraft({ ...draft, tema })}
+              />
+            </div>
+            <label className="text-sm text-mist">Música de fundo
+              <select className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" value={draft.modo_musica} onChange={(e) => setDraft({ ...draft, modo_musica: e.target.value as ModoMusica })}>
+                <option value="SEM">Sem BGM</option>
+                <option value="FIXA">Música fixa</option>
+                <option value="ALEATORIA">Aleatória a cada rodada</option>
+              </select>
+            </label>
+            <label className="text-sm text-mist">Faixa fixa
+              <select className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" value={draft.faixa_id ?? ""} onChange={(e) => setDraft({ ...draft, faixa_id: e.target.value || null })}>
+                <option value="">Nenhuma</option>
+                {faixas.map((faixa) => <option key={faixa.id} value={faixa.id}>{faixa.nome}{faixa.nativa ? " · nativa" : ""}</option>)}
+              </select>
+            </label>
+            <label className="text-sm text-mist">Volume {Math.round(draft.volume_musica * 100)}%
+              <input type="range" min={0} max={1} step={0.05} className="mt-2 w-full" value={draft.volume_musica} onChange={(e) => setDraft({ ...draft, volume_musica: Number(e.target.value) })} />
+            </label>
+            <label className="text-sm text-mist">Fade in / out (s)
+              <span className="mt-1 flex gap-2">
+                <input type="number" step={0.1} className="w-full rounded-lg border border-line bg-ink px-2 py-2" value={draft.fade_in_segundos} onChange={(e) => setDraft({ ...draft, fade_in_segundos: Number(e.target.value) })} />
+                <input type="number" step={0.1} className="w-full rounded-lg border border-line bg-ink px-2 py-2" value={draft.fade_out_segundos} onChange={(e) => setDraft({ ...draft, fade_out_segundos: Number(e.target.value) })} />
+              </span>
+            </label>
+            <TrackForm onChange={onChange} />
             {estimate && (
               <p className="md:col-span-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink">
                 Duração estimada do vídeo: {estimate.tempoBase.toFixed(1)}s base · até {estimate.tempoMaximo.toFixed(1)}s com memes
@@ -217,6 +263,7 @@ export function RoulettesPanel({
             <RouletteStage
               roleta={toRoleta(test.roleta)}
               memes={memes.map(toMeme)}
+              faixas={faixas.map(toFaixa)}
               seed={test.seed}
               autoPlay
               className="h-[86vh] w-auto rounded-2xl"
@@ -238,8 +285,35 @@ function fromApi(roleta: ApiRoleta): Draft {
     tempo_meme_segundos: roleta.tempo_meme_segundos,
     tempo_transicao_segundos: roleta.tempo_transicao_segundos,
     tempo_ficha_final_segundos: roleta.tempo_ficha_final_segundos,
+    tema: roleta.tema ?? "ANIME",
+    modo_musica: roleta.modo_musica ?? "SEM",
+    faixa_id: roleta.faixa_id ?? null,
+    volume_musica: roleta.volume_musica ?? 0.45,
+    fade_in_segundos: roleta.fade_in_segundos ?? 1.2,
+    fade_out_segundos: roleta.fade_out_segundos ?? 1.4,
     categoria_ids: roleta.categorias.map((categoria) => categoria.id),
   };
+}
+
+function TrackForm({ onChange }: { onChange: () => Promise<void> }) {
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2 md:col-span-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        await api("/api/v1/tracks", { method: "POST", body: form });
+        event.currentTarget.reset();
+        await onChange();
+      }}
+    >
+      <input name="nome" required placeholder="Nova faixa" className="rounded-lg border border-line bg-ink px-3 py-2" />
+      <input name="arquivo_url" placeholder="URL do áudio" className="rounded-lg border border-line bg-ink px-3 py-2" />
+      <input name="duracao_segundos" type="number" step="0.1" defaultValue="6" className="w-20 rounded-lg border border-line bg-ink px-2 py-2" />
+      <input name="file" type="file" accept="audio/*" className="text-sm text-mist" />
+      <button className="rounded-xl border border-line px-3 py-2 text-sm">Cadastrar música</button>
+    </form>
+  );
 }
 
 function fakeRoleta(draft: Draft, categorias: ApiCategoria[]): ApiRoleta {
@@ -252,6 +326,12 @@ function fakeRoleta(draft: Draft, categorias: ApiCategoria[]): ApiRoleta {
     tempo_meme_segundos: draft.tempo_meme_segundos,
     tempo_transicao_segundos: draft.tempo_transicao_segundos,
     tempo_ficha_final_segundos: draft.tempo_ficha_final_segundos,
+    tema: draft.tema,
+    modo_musica: draft.modo_musica,
+    faixa_id: draft.faixa_id,
+    volume_musica: draft.volume_musica,
+    fade_in_segundos: draft.fade_in_segundos,
+    fade_out_segundos: draft.fade_out_segundos,
     categorias,
     duracao_estimada: { atributos: categorias.length, atributos_com_tag_ativa: 0, tempo_base_segundos: 0, tempo_maximo_segundos: 0 },
   };

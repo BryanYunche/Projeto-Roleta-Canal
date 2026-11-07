@@ -13,6 +13,20 @@ enum TipoMidia {
   VIDEO
 }
 
+enum TemaRoleta {
+  RPG
+  ANIME
+  MITOLOGIA
+  TOON
+  Y2K
+}
+
+enum ModoMusica {
+  FIXA
+  ALEATORIA
+  SEM
+}
+
 model CategoriaAtributo {
   id          String           @id @default(cuid())
   titulo      String
@@ -48,13 +62,26 @@ model Tag {
 }
 
 model MemeAsset {
-  id         String    @id @default(cuid())
-  titulo     String
-  arquivoUrl String
-  tipoMidia  TipoMidia
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  tags       MemeTag[]
+  id                String    @id @default(cuid())
+  titulo            String
+  arquivoUrl        String
+  tipoMidia         TipoMidia
+  audioUrl          String?
+  defaultDurationMs Int       @default(3500)
+  audioDurationMs   Float?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  tags              MemeTag[]
+}
+
+model FaixaMusica {
+  id               String         @id @default(cuid())
+  nome             String
+  arquivoUrl       String
+  duracaoSegundos  Float
+  nativa           Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  roletas          RoletaConfig[]
 }
 
 model MemeTag {
@@ -75,6 +102,13 @@ model RoletaConfig {
   tempoMemeSegundos       Float             @default(0.7)
   tempoTransicaoSegundos  Float             @default(0.8)
   tempoFichaFinalSegundos Float             @default(4.0)
+  tema                    TemaRoleta        @default(ANIME)
+  modoMusica              ModoMusica        @default(SEM)
+  faixaId                 String?
+  faixa                   FaixaMusica?      @relation(fields: [faixaId], references: [id], onDelete: SetNull)
+  volumeMusica            Float             @default(0.45)
+  fadeInSegundos          Float             @default(1.2)
+  fadeOutSegundos         Float             @default(1.4)
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
   categorias              RoletaCategoria[]

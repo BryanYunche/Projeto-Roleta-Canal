@@ -8,7 +8,7 @@ export const itemInput = z.object({
   cor_fundo: hex,
   cor_letra: hex,
   tipo_letra: z.string().trim().min(1).max(40),
-  peso: z.number().positive().max(1_000_000),
+  peso: z.number().min(2).max(1000),
   meme_tag: z.string().trim().max(40).nullable().optional(),
 });
 
@@ -25,6 +25,16 @@ export const memeInput = z.object({
   arquivo_url: z.string().trim().min(1).max(500),
   tipo_midia: z.enum(["IMAGE", "GIF", "VIDEO"]),
   tags: z.array(z.string().trim().min(1).max(40)).max(12),
+  audio_url: z.string().trim().max(500).nullable().optional(),
+  default_duration_ms: z.number().int().min(200).max(20000).default(3500),
+  audio_duration_ms: z.number().positive().max(120000).nullable().optional(),
+});
+
+export const trackInput = z.object({
+  nome: z.string().trim().min(1).max(80),
+  arquivo_url: z.string().trim().min(1).max(500),
+  duracao_segundos: z.number().positive().max(600),
+  nativa: z.boolean().optional(),
 });
 
 export const roletaInput = z.object({
@@ -37,6 +47,12 @@ export const roletaInput = z.object({
   tempo_transicao_segundos: z.number().positive().max(15).default(0.8),
   tempo_ficha_final_segundos: z.number().positive().max(30).default(4),
   categoria_ids: z.array(z.string().min(1)).min(1).max(12),
+  tema: z.enum(["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"]).default("ANIME"),
+  modo_musica: z.enum(["FIXA", "ALEATORIA", "SEM"]).default("SEM"),
+  faixa_id: z.string().min(1).nullable().optional(),
+  volume_musica: z.number().min(0).max(1).default(0.45),
+  fade_in_segundos: z.number().min(0).max(8).default(1.2),
+  fade_out_segundos: z.number().min(0).max(8).default(1.4),
 });
 
 export const simulateInput = z.object({
