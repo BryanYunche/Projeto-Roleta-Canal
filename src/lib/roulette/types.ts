@@ -15,6 +15,8 @@ export type ItemModel = {
 
 export type ThemeId = "RPG" | "ANIME" | "MITOLOGIA" | "TOON" | "Y2K";
 export type ModoMusica = "FIXA" | "ALEATORIA" | "SEM";
+export type EstiloTick = "MADEIRA" | "SINO" | "DIGITAL" | "ARCADE" | "CRISTAL" | "TAMBOR" | "MOEDA" | "HARPA" | "GOTA" | "MUDO";
+export type EstiloSelecao = "IMPACTO" | "FANFARRA" | "CRISTAL" | "HARPA" | "CORO" | "MOEDA" | "SINO" | "VITORIA" | "MUDO";
 
 export type MemeModel = {
   id: string;
@@ -58,6 +60,11 @@ export type RoletaModel = {
   volumeMusica: number;
   fadeInSegundos: number;
   fadeOutSegundos: number;
+  estiloTick: EstiloTick;
+  volumeTick: number;
+  gapTickSegundos: number;
+  estiloSelecao: EstiloSelecao;
+  volumeSelecao: number;
   categorias: CategoriaModel[];
 };
 

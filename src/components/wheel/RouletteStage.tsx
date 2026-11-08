@@ -5,6 +5,7 @@ import { AudioManager } from "@/lib/audio/manager";
 import { simular } from "@/lib/roulette/engine";
 import type { FaixaModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
 import { FRAME_H, FRAME_W, paintFrame } from "@/components/wheel/paint";
+import { FONT_OPTIONS } from "@/lib/fonts";
 
 let sharedAudio: AudioContext | null = null;
 
@@ -38,6 +39,10 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    const dpr = mode === "record" ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = FRAME_W * dpr;
+    canvas.height = FRAME_H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let cancel = false;
     let frame = 0;
     skipRef.current = 0;
@@ -47,15 +52,7 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
       paintFrame(ctx, roleta, sim, time, imagesRef.current);
     };
     const boot = async () => {
-      await Promise.all([
-        document.fonts.load("700 48px Inter"),
-        document.fonts.load("700 48px Cinzel"),
-        document.fonts.load("700 48px Montserrat"),
-        document.fonts.load("700 48px Rajdhani"),
-        document.fonts.load("700 48px 'Cinzel Decorative'"),
-        document.fonts.load("400 64px Bangers"),
-        document.fonts.load("400 48px VT323"),
-      ]);
+      await Promise.all(FONT_OPTIONS.map((font) => document.fonts.load(font.load)));
       imagesRef.current = await loadImages(memes);
       if (cancel) return;
       draw(0);
@@ -66,7 +63,8 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
       if (!autoPlay) return;
       const audio = unlockAudio();
       if (!audio) return;
-      const manager = new AudioManager(audio);
+      const manager = new AudioManager(audio, roleta.estiloTick, roleta.estiloSelecao);
+      const selections = sim.phases.filter((phase) => phase.kind === "spin").map((phase) => phase.t1);
       managerRef.current = manager;
       const urls = [sim.faixa?.arquivoUrl, ...sim.hits.map((hit) => hit.meme?.audioUrl)].filter((url): url is string => Boolean(url));
       await Promise.all(urls.map((url) => manager.load(url)));
@@ -89,6 +87,9 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
           roleta.fadeOutSegundos,
           sim.ticks,
           meme ? { key: `${memePhase?.t0}`, url: meme.audioUrl } : null,
+          roleta.volumeTick,
+          selections,
+          roleta.volumeSelecao,
         );
         if (time < sim.duracaoExata) frame = requestAnimationFrame(loop);
         else manager.stop();

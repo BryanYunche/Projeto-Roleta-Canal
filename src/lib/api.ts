@@ -1,5 +1,5 @@
 import { decorateItems } from "@/lib/roulette/engine";
-import type { CategoriaModel, FaixaModel, MemeModel, RoletaModel, ThemeId, ModoMusica } from "@/lib/roulette/types";
+import type { CategoriaModel, EstiloSelecao, EstiloTick, FaixaModel, MemeModel, RoletaModel, ThemeId, ModoMusica } from "@/lib/roulette/types";
 
 export type ApiMeme = {
   id: string;
@@ -53,6 +53,11 @@ export type ApiRoleta = {
   volume_musica?: number;
   fade_in_segundos?: number;
   fade_out_segundos?: number;
+  estilo_tick?: EstiloTick;
+  volume_tick?: number;
+  gap_tick_segundos?: number;
+  estilo_selecao?: EstiloSelecao;
+  volume_selecao?: number;
   categorias: ApiCategoria[];
   duracao_estimada: {
     atributos: number;
@@ -85,7 +90,7 @@ export function toFaixa(faixa: ApiFaixa): FaixaModel {
   };
 }
 
-export function toCategoria(categoria: ApiCategoria): CategoriaModel {
+export function toCategoria(categoria: ApiCategoria, curva = 50): CategoriaModel {
   return {
     id: categoria.id,
     titulo: categoria.titulo,
@@ -101,11 +106,12 @@ export function toCategoria(categoria: ApiCategoria): CategoriaModel {
         peso: item.peso,
         memeTag: item.meme_tag,
       })),
+      curva,
     ),
   };
 }
 
-export function toRoleta(roleta: ApiRoleta): RoletaModel {
+export function toRoleta(roleta: ApiRoleta, curva = 50): RoletaModel {
   return {
     id: roleta.id,
     nomeProjeto: roleta.nome_projeto,
@@ -121,7 +127,12 @@ export function toRoleta(roleta: ApiRoleta): RoletaModel {
     volumeMusica: roleta.volume_musica ?? 0.45,
     fadeInSegundos: roleta.fade_in_segundos ?? 1.2,
     fadeOutSegundos: roleta.fade_out_segundos ?? 1.4,
-    categorias: roleta.categorias.map(toCategoria),
+    estiloTick: roleta.estilo_tick ?? "MADEIRA",
+    volumeTick: roleta.volume_tick ?? 0.55,
+    gapTickSegundos: roleta.gap_tick_segundos ?? 0.055,
+    estiloSelecao: roleta.estilo_selecao ?? "IMPACTO",
+    volumeSelecao: roleta.volume_selecao ?? 0.7,
+    categorias: roleta.categorias.map((categoria) => toCategoria(categoria, curva)),
   };
 }
 

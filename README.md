@@ -30,7 +30,7 @@ Para usar o protocolo MCP, rode `npx tsx mcp-server.ts` com a API já no ar. A b
 
 ## Regras que o vídeo segue
 
-- A chance de cada item é `0.001` no maior peso e `0.500` no menor. Os pesos intermediários interpolam `1/peso`. Pesos iguais valem `0.5`.
+- A chance de cada item cai com o peso. A curva 50 usa `peso` elevado a `-0.45`. O controle global em Atributos vai de 0 (chance igual) a 100 (comuns ainda mais prováveis), com teto de 50% e piso de 0,01%. A fatia desenhada é igual para todos; a chance é que muda.
 - A roleta desenha a versão normalizada dessas chances, somando 360°.
 - O giro dura `tempo_giro_segundos` com ease-out quártica. Cada divisória que passa no ponteiro dispara um tick.
 - Se o item vencedor tem `meme_tag` e existe meme com essa tag, um deles aparece por `tempo_meme_segundos` (0,7 s no seed).

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "RouletteForge Studio API",
-    "version": "2.0.0",
-    "description": "API headless para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. A chance_de_drop é calculada em tempo de execução: o maior peso vale 0.001, o menor vale 0.500 e o restante interpola 1/peso. Os ângulos normalizam essa chance para 360 graus."
+    "version": "3.0.0",
+    "description": "API headless para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. A chance_de_drop é o inverso do peso: o maior peso vale 0.001, o menor vale 0.500 e o restante interpola 1/peso. Os ângulos normalizam essa chance para 360 graus."
   },
   "servers": [{ "url": "http://localhost:3000" }],
   "paths": {
@@ -151,6 +151,11 @@
           "volume_musica": { "type": "number", "default": 0.45 },
           "fade_in_segundos": { "type": "number", "default": 1.2 },
           "fade_out_segundos": { "type": "number", "default": 1.4 },
+          "estilo_tick": { "type": "string", "enum": ["MADEIRA", "SINO", "DIGITAL", "ARCADE", "CRISTAL", "TAMBOR", "MOEDA", "HARPA", "GOTA", "MUDO"], "default": "MADEIRA" },
+          "volume_tick": { "type": "number", "default": 0.55 },
+          "estilo_selecao": { "type": "string", "enum": ["IMPACTO", "FANFARRA", "CRISTAL", "HARPA", "CORO", "MOEDA", "SINO", "VITORIA", "MUDO"], "default": "IMPACTO" },
+          "volume_selecao": { "type": "number", "default": 0.7 },
+          "gap_tick_segundos": { "type": "number", "default": 0.055 },
           "categoria_ids": { "type": "array", "items": { "type": "string" } }
         }
       }

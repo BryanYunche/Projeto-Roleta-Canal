@@ -1,5 +1,6 @@
-import { amostrar, formatPeso } from "@/lib/roulette/engine";
+import { amostrar, formatPeso, poderMaximo } from "@/lib/roulette/engine";
 import type { CategoriaModel, RoletaModel, Simulation, ThemeId } from "@/lib/roulette/types";
+import { corSobreFundo } from "@/lib/color/shade";
 import { paintThemeBackdrop, paintThemeFx, paintThemePointer, paintThemeRing, sliceStyle, themeFont } from "@/components/wheel/theme-paint";
 
 export const FRAME_W = 1080;
@@ -53,7 +54,7 @@ export function paintFrame(
   if (sample.meme && sample.memeAlpha > 0) {
     paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, images);
   }
-  paintPower(ctx, sample.power);
+  paintPower(ctx, sample.power, poderMaximo(roleta.categorias));
   paintFooter(ctx, sample.footer);
   paintPips(ctx, roleta.categorias.length, sample.index);
 }
@@ -80,11 +81,10 @@ function paintTop(
   ctx.fillStyle = "#fff8ee";
   ctx.fillText(`${categoria.icone}  ${categoria.titulo}`, 120, 196);
 
-  const spinning = !sample.reveal;
-  const label = spinning ? "???" : sample.pointerItem?.nome ?? sample.winnerName;
-  const color = spinning ? roleta.corLetraGlobal : sample.pointerItem?.corFundo ?? "#fff8ee";
-  const family = spinning ? "Montserrat" : sample.pointerItem?.tipoLetra ?? "Montserrat";
-  ctx.font = `700 ${fit(ctx, label, family, 820, 64, 28)}px ${family}`;
+  const label = sample.pointerItem?.nome ?? sample.winnerName;
+  const color = corSobreFundo(sample.pointerItem?.corFundo ?? "#fff8ee", "#0a0807");
+  const family = sample.pointerItem?.tipoLetra ?? "Montserrat";
+  ctx.font = `700 ${fit(ctx, label, family, 820, 64, 28) || 28}px ${family}`;
   ctx.fillStyle = color;
   ctx.fillText(label, 120, 286);
 }
@@ -123,19 +123,20 @@ function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categ
 
     const mid = start + (end - start) / 2;
     const arc = (item.angulo * Math.PI) / 180;
-    if (arc > 0.08) {
+    const rotulo = rotuloRadial(ctx, item.nome, item.tipoLetra, arc, 98, radius - 14);
+    if (rotulo) {
       ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius - 6, start, end);
+      ctx.closePath();
+      ctx.clip();
       ctx.translate(cx, cy);
       ctx.rotate(mid);
-      ctx.fillStyle = item.corLetra;
-      ctx.textAlign = "center";
+      ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      const size = fit(ctx, item.nome, item.tipoLetra, Math.min(190, radius * arc * 0.72), arc > 0.45 ? 30 : 22, 12);
-      ctx.font = `700 ${size}px ${item.tipoLetra}`;
-      ctx.translate(radius * 0.64, 0);
-      const norm = ((mid % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      if (norm > 0 && norm < Math.PI) ctx.rotate(Math.PI);
-      ctx.fillText(item.nome, 0, 0);
+      ctx.font = `700 ${rotulo.size}px ${item.tipoLetra}`;
+      paintLabel(ctx, item.nome, item.corLetra, rotulo.r, 0);
       ctx.restore();
     }
     cursor += item.angulo;
@@ -155,13 +156,51 @@ function paintWheel(ctx: CanvasRenderingContext2D, categoria: RoletaModel["categ
   ctx.fillText("FORGE", cx, cy);
 }
 
+function rotuloRadial(ctx: CanvasRenderingContext2D, nome: string, familia: string, arc: number, hub: number, rim: number) {
+  if (!(arc > 0)) return null;
+  const alcance = rim - hub;
+  const folga = 0.78;
+  for (let size = 46; size >= 8; size -= 1) {
+    ctx.font = `700 ${size}px ${familia}`;
+    const largura = ctx.measureText(nome).width;
+    if (largura > alcance) continue;
+    const r = Math.max(hub, size / (arc * folga));
+    if (r + largura <= rim) return { size, r };
+  }
+  const size = Math.max(5, Math.min(46, (rim - 20) * arc * folga));
+  ctx.font = `700 ${size}px ${familia}`;
+  const largura = ctx.measureText(nome).width;
+  return { size, r: Math.max(hub, Math.min(rim - 12, rim - largura)) };
+}
+
+function paintLabel(ctx: CanvasRenderingContext2D, text: string, color: string, x: number, y: number) {
+  const size = Number(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? 32);
+  const claro = corSobreFundo(color, "#111111") === color;
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+  ctx.lineWidth = Math.max(1, size * 0.1);
+  ctx.strokeStyle = claro ? "#111111" : "#F8FAFC";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
 export function paintPreview(ctx: CanvasRenderingContext2D, roleta: RoletaModel, categoria: CategoriaModel, rotation: number) {
   const theme = roleta.tema ?? "ANIME";
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  ctx.clearRect(0, 0, width, height);
+  ctx.save();
+  const scale = Math.min(width, height) / 860;
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-470, -980);
   paintThemeBackdrop(ctx, theme, rotation / 30);
   paintWheel(ctx, categoria, rotation, theme, rotation / 30);
   paintThemeRing(ctx, theme, rotation / 30, 0.2);
   paintThemePointer(ctx, theme);
   paintThemeFx(ctx, theme, rotation / 30, 0.4, 0.2);
+  ctx.restore();
 }
 
 function sampleWinner(categoria: CategoriaModel, rotation: number) {
@@ -205,17 +244,18 @@ function paintMeme(
   ctx.restore();
 }
 
-function paintPower(ctx: CanvasRenderingContext2D, power: number) {
+function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number) {
   const x = 900;
-  const y = 690;
+  const y = 420;
   const w = 92;
-  const h = 620;
+  const h = 1200;
   round(ctx, x, y, w, h, 28);
   ctx.fillStyle = "rgba(12,10,9,0.85)";
   ctx.fill();
   ctx.strokeStyle = "#3a3128";
   ctx.stroke();
-  const pct = Math.max(0.02, Math.min(1, power / 1800));
+  const teto = max / 8;
+  const pct = teto > 0 ? Math.max(0, Math.min(1, power / teto)) : 0;
   const fillH = (h - 16) * pct;
   const grad = ctx.createLinearGradient(0, y + h, 0, y);
   grad.addColorStop(0, "#fbbf24");
@@ -233,9 +273,11 @@ function paintPower(ctx: CanvasRenderingContext2D, power: number) {
   ctx.fillText("PODER", 0, 0);
   ctx.restore();
   ctx.fillStyle = "#f8f1e4";
-  ctx.font = "700 34px Inter";
+  const valor = pct * 1000;
+  const leitura = `${valor.toLocaleString("pt-BR", { maximumFractionDigits: valor >= 100 ? 0 : 1, minimumFractionDigits: valor >= 100 ? 0 : 1 })}%`;
+  ctx.font = `700 ${fit(ctx, leitura, "Inter", 280, 28, 16) || 16}px Inter`;
   ctx.textAlign = "center";
-  ctx.fillText(formatPeso(power), x + w / 2, y + h + 54);
+  ctx.fillText(leitura, x + w / 2, y + h + 46);
 }
 
 function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {
@@ -249,7 +291,7 @@ function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {
   ctx.font = "700 22px Inter";
   ctx.fillText("ÚLTIMO ATRIBUTO SORTEADO", 84, 1752);
   ctx.fillStyle = "#fff8ee";
-  ctx.font = `700 ${fit(ctx, footer ?? "Aguardando o primeiro sorteio", "Inter", 900, 34, 22)}px Inter`;
+  ctx.font = `700 ${fit(ctx, footer ?? "Aguardando o primeiro sorteio", "Inter", 900, 34, 22) || 22}px Inter`;
   ctx.fillText(footer ?? "Aguardando o primeiro sorteio", 84, 1808);
 }
 
@@ -293,7 +335,7 @@ function paintFinale(ctx: CanvasRenderingContext2D, roleta: RoletaModel, sim: Si
     ctx.font = "700 22px Inter";
     ctx.fillText(`${hit.categoria.icone}  ${hit.categoria.titulo}`, 150, y + rowH * 0.38);
     ctx.font = `700 ${Math.min(40, rowH * 0.32)}px ${hit.item.tipoLetra}`;
-    ctx.fillStyle = hit.item.corFundo;
+    ctx.fillStyle = corSobreFundo(hit.item.corFundo, "#0c0a09");
     ctx.fillText(hit.item.nome, 150, y + rowH * 0.78);
     ctx.textAlign = "right";
     ctx.fillStyle = "#fff8ee";
@@ -316,12 +358,12 @@ function paintFinale(ctx: CanvasRenderingContext2D, roleta: RoletaModel, sim: Si
 
 function fit(ctx: CanvasRenderingContext2D, text: string, family: string, maxWidth: number, max: number, min: number) {
   let size = max;
-  while (size > min) {
+  while (size >= min) {
     ctx.font = `700 ${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) return size;
-    size -= 2;
+    size -= 1;
   }
-  return min;
+  return 0;
 }
 
 function round(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

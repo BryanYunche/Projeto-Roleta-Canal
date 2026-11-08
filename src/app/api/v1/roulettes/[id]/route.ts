@@ -1,5 +1,5 @@
 import { fail, json, options, readJson } from "@/server/http";
-import { deleteRoleta, faixaJson, getRoleta, listFaixas, listMemes, memeJson, roletaJson, updateRoleta } from "@/server/catalog";
+import { deleteRoleta, faixaJson, getRoleta, lerCurvaChance, listFaixas, listMemes, memeJson, roletaJson, updateRoleta } from "@/server/catalog";
 import { roletaInput } from "@/server/schemas";
 
 export const runtime = "nodejs";
@@ -11,11 +11,12 @@ export async function GET(_request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const roleta = await getRoleta(id);
   if (!roleta) return fail("Roleta não encontrada.", 404);
-  const [memes, faixas] = await Promise.all([listMemes(), listFaixas()]);
+  const [memes, faixas, curva] = await Promise.all([listMemes(), listFaixas(), lerCurvaChance()]);
   return json({
     roleta: roletaJson(roleta, memes),
     memes: memes.map(memeJson),
     faixas: faixas.map(faixaJson),
+    curva_chance: curva,
   });
 }
 

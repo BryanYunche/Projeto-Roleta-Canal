@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { LIMITE_ROTULO } from "@/lib/color/shade";
 
 const hex = z.string().trim().min(4).max(32);
 
 export const itemInput = z.object({
   id: z.string().min(1).optional(),
-  nome: z.string().trim().min(1).max(80),
+  nome: z.string().trim().min(1).max(LIMITE_ROTULO),
   cor_fundo: hex,
   cor_letra: hex,
   tipo_letra: z.string().trim().min(1).max(40),
@@ -53,6 +54,11 @@ export const roletaInput = z.object({
   volume_musica: z.number().min(0).max(1).default(0.45),
   fade_in_segundos: z.number().min(0).max(8).default(1.2),
   fade_out_segundos: z.number().min(0).max(8).default(1.4),
+  estilo_tick: z.enum(["MADEIRA", "SINO", "DIGITAL", "ARCADE", "CRISTAL", "TAMBOR", "MOEDA", "HARPA", "GOTA", "MUDO"]).default("MADEIRA"),
+  volume_tick: z.number().min(0).max(1).default(0.55),
+  gap_tick_segundos: z.number().min(0).max(0.4).default(0.055),
+  estilo_selecao: z.enum(["IMPACTO", "FANFARRA", "CRISTAL", "HARPA", "CORO", "MOEDA", "SINO", "VITORIA", "MUDO"]).default("IMPACTO"),
+  volume_selecao: z.number().min(0).max(1).default(0.7),
 });
 
 export const simulateInput = z.object({

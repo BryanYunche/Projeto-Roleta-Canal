@@ -102,9 +102,14 @@ export function paintThemeRing(
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 18, 0, Math.PI * 2);
   if (theme === "RPG") {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 34, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2, true);
     ctx.fillStyle = "#3f342c";
-    ctx.fill();
-    ctx.lineWidth = 10;
+    ctx.fill("evenodd");
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 34, 0, Math.PI * 2);
+    ctx.lineWidth = 8;
     ctx.strokeStyle = "#d6b25e";
     ctx.stroke();
     ctx.fillStyle = "#e7d7a1";
@@ -125,8 +130,13 @@ export function paintThemeRing(
     ctx.arc(cx, cy, radius + 32, time, time + Math.PI * 1.3);
     ctx.stroke();
   } else if (theme === "MITOLOGIA") {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 36, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2, true);
     ctx.fillStyle = "#f7f3ea";
-    ctx.fill();
+    ctx.fill("evenodd");
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 36, 0, Math.PI * 2);
     ctx.strokeStyle = "#c6a15b";
     ctx.lineWidth = 8;
     ctx.stroke();

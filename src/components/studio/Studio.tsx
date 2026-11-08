@@ -6,6 +6,7 @@ import { api, type ApiCategoria, type ApiFaixa, type ApiMeme, type ApiRoleta } f
 import { AttributesPanel } from "@/components/studio/AttributesPanel";
 import { MemesPanel } from "@/components/studio/MemesPanel";
 import { RoulettesPanel } from "@/components/studio/RoulettesPanel";
+import { useRenderProgress } from "@/components/studio/render-progress";
 
 type Tab = "atributos" | "memes" | "roletas";
 
@@ -16,23 +17,27 @@ export function Studio() {
   const [contagem, setContagem] = useState<{ tag: string; total: number }[]>([]);
   const [roletas, setRoletas] = useState<ApiRoleta[]>([]);
   const [faixas, setFaixas] = useState<ApiFaixa[]>([]);
+  const [curva, setCurva] = useState(50);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const renderProgress = useRenderProgress();
 
   const reload = useCallback(async () => {
     setError(null);
     try {
-      const [attr, meme, roleta, tracks] = await Promise.all([
+      const [attr, meme, roleta, tracks, ajuste] = await Promise.all([
         api<{ atributos: ApiCategoria[] }>("/api/v1/attributes"),
         api<{ memes: ApiMeme[]; contagem_por_tag: { tag: string; total: number }[] }>("/api/v1/memes"),
         api<{ roletas: ApiRoleta[] }>("/api/v1/roulettes"),
         api<{ faixas: ApiFaixa[] }>("/api/v1/tracks"),
+        api<{ curva_chance: number }>("/api/v1/settings"),
       ]);
       setAtributos(attr.atributos);
       setMemes(meme.memes);
       setContagem(meme.contagem_por_tag);
       setRoletas(roleta.roletas);
       setFaixas(tracks.faixas);
+      setCurva(ajuste.curva_chance);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Falha ao carregar o estúdio.");
     } finally {
@@ -70,15 +75,39 @@ export function Studio() {
           <TabButton active={tab === "roletas"} onClick={() => setTab("roletas")} icon={<Clapperboard size={16} />} label="Roletas" />
         </nav>
         <main>
+          {renderProgress && (
+            <div className="mb-4 rounded-2xl border border-line bg-panel p-3">
+              <div className="h-2 overflow-hidden rounded-full bg-ink">
+                <div className="h-full bg-ember transition-[width] duration-200" style={{ width: `${Math.round(renderProgress.progress * 100)}%` }} />
+              </div>
+              <p className="mt-2 text-sm text-stone-200">{Math.round(renderProgress.progress * 100)}% · {renderProgress.label}</p>
+              {renderProgress.detail && <p className="mt-1 text-xs text-mist">{renderProgress.detail}</p>}
+            </div>
+          )}
           {error && <p className="mb-4 rounded-xl border border-red-900 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>}
           {loading ? (
             <p className="text-mist">Carregando catálogo…</p>
-          ) : tab === "atributos" ? (
-            <AttributesPanel atributos={atributos} onChange={reload} />
-          ) : tab === "memes" ? (
-            <MemesPanel memes={memes} contagem={contagem} onChange={reload} />
           ) : (
-            <RoulettesPanel roletas={roletas} atributos={atributos} memes={memes} faixas={faixas} onChange={reload} />
+            <>
+              <div className={tab === "atributos" ? "" : "hidden"}>
+                <AttributesPanel
+                  atributos={atributos}
+                  curva={curva}
+                  onCurva={async (valor) => {
+                    setCurva(valor);
+                    await api("/api/v1/settings", { method: "PUT", body: JSON.stringify({ curva_chance: valor }) });
+                    await reload();
+                  }}
+                  onChange={reload}
+                />
+              </div>
+              <div className={tab === "memes" ? "" : "hidden"}>
+                <MemesPanel memes={memes} contagem={contagem} onChange={reload} />
+              </div>
+              <div className={tab === "roletas" ? "" : "hidden"}>
+                <RoulettesPanel roletas={roletas} atributos={atributos} memes={memes} faixas={faixas} curva={curva} onChange={reload} />
+              </div>
+            </>
           )}
         </main>
       </div>

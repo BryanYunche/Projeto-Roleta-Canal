@@ -1,4 +1,4 @@
-import { dropChances, easeOutQuart, easeOutQuartDerivative, mod, normalizeChances } from "@/lib/math/chance";
+import { dropChances, easeOutQuart, easeOutQuartDerivative, limitarProporcoes, mod, normalizeChances } from "@/lib/math/chance";
 import type {
   CategoriaModel,
   DuracaoEstimada,
@@ -27,6 +27,13 @@ export function mulberry32(seed: number) {
   };
 }
 
+export function poderMaximo(categorias: { itens: { peso: number }[] }[]) {
+  return categorias.reduce((sum, categoria) => {
+    const top = categoria.itens.reduce((max, item) => Math.max(max, item.peso), 0);
+    return sum + top;
+  }, 0);
+}
+
 export function rankFor(power: number): RankName {
   if (power >= 1500) return "Mítico";
   if (power >= 800) return "Lendário";
@@ -36,14 +43,16 @@ export function rankFor(power: number): RankName {
   return "Comum";
 }
 
-export function decorateItems(itens: Omit<ItemModel, "chance" | "proporcao" | "angulo">[]): ItemModel[] {
-  const chances = dropChances(itens.map((item) => item.peso));
-  const slices = normalizeChances(chances);
+export function decorateItems(itens: Omit<ItemModel, "chance" | "proporcao" | "angulo">[], curva = 50): ItemModel[] {
+  const slices = normalizeChances(dropChances(itens.map((item) => item.peso), curva));
+  const proporcoes = limitarProporcoes(slices.map((slice) => slice.proporcao));
+  const n = itens.length;
+  const parte = n > 0 ? 360 / n : 0;
   return itens.map((item, index) => ({
     ...item,
-    chance: slices[index].chance,
-    proporcao: slices[index].proporcao,
-    angulo: slices[index].angulo,
+    chance: proporcoes[index],
+    proporcao: proporcoes[index],
+    angulo: index === n - 1 ? 360 - parte * (n - 1) : parte,
   }));
 }
 
@@ -114,6 +123,15 @@ function landingRotation(slice: SliceGeom, fromRot: number, rand: () => number) 
   const turns = Math.ceil((minEnd - end) / 360);
   end += turns * 360;
   return { landingLocal, toRot: end };
+}
+
+function espaçarTicks(ticks: number[], gap: number) {
+  if (!(gap > 0)) return ticks;
+  const spaced: number[] = [];
+  for (const tick of ticks) {
+    if (spaced.length === 0 || tick - spaced[spaced.length - 1] >= gap) spaced.push(tick);
+  }
+  return spaced;
 }
 
 function ticksForSpin(slices: SliceGeom[], fromRot: number, toRot: number, t0: number, t1: number) {
@@ -187,7 +205,7 @@ export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, f
 
     const spinEnd = clock + roleta.tempoGiroSegundos;
     phases.push({ kind: "spin", index, t0: clock, t1: spinEnd, fromRot: rotation, toRot });
-    ticks.push(...ticksForSpin(slices, rotation, toRot, clock, spinEnd));
+    ticks.push(...espaçarTicks(ticksForSpin(slices, rotation, toRot, clock, spinEnd), roleta.gapTickSegundos));
     clock = spinEnd;
 
     if (meme) {
@@ -245,7 +263,7 @@ function footerFor(sim: Simulation, time: number) {
   for (const hit of sim.hits) {
     const spin = sim.phases.find((phase) => phase.kind === "spin" && phase.index === sim.hits.indexOf(hit));
     if (spin && time >= spin.t1) {
-      text = `${hit.categoria.titulo} -> ${hit.item.nome} (+${formatPeso(hit.item.peso)} Poder)`;
+      text = `${hit.categoria.titulo} -> ${hit.item.nome}`;
     }
   }
   return text;

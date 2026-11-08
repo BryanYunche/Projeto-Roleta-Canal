@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { api, type ApiCategoria } from "@/lib/api";
+import { FONT_OPTIONS } from "@/lib/fonts";
+import { LIMITE_ROTULO, coresSolidas } from "@/lib/color/shade";
 import { decorateItems } from "@/lib/roulette/engine";
 
-const FONTS = ["Inter", "Cinzel", "Montserrat", "Georgia"];
 const TAGS = ["", "engraçado", "triste", "surpreso", "ansioso", "sortudo", "azarado", "epico"];
 
 type DraftItem = {
@@ -35,10 +36,36 @@ const blankItem = (): DraftItem => ({
   meme_tag: "",
 });
 
-export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategoria[]; onChange: () => Promise<void> }) {
+export function AttributesPanel({
+  atributos,
+  curva,
+  onCurva,
+  onChange,
+}: {
+  atributos: ApiCategoria[];
+  curva: number;
+  onCurva: (curva: number) => Promise<void>;
+  onChange: () => Promise<void>;
+}) {
   const [draft, setDraft] = useState<Draft | null>(atributos[0] ? fromApi(atributos[0]) : null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [valorCurva, setValorCurva] = useState(curva);
+  const esperado = useRef<number | null>(null);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (esperado.current === null || curva === esperado.current) {
+      setValorCurva(curva);
+      if (curva === esperado.current) esperado.current = null;
+    }
+  }, [curva]);
+
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current);
+  }, []);
+
+  const tons = useMemo(() => (draft ? coresSolidas(draft.itens.length) : []), [draft]);
 
   const live = useMemo(() => {
     if (!draft || draft.itens.length === 0) return [];
@@ -53,11 +80,21 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
           peso: Number(item.peso) || 0.0001,
           memeTag: item.meme_tag || null,
         })),
+        valorCurva,
       );
     } catch {
       return [];
     }
-  }, [draft]);
+  }, [draft, valorCurva]);
+
+  function mudarCurva(valor: number) {
+    setValorCurva(valor);
+    esperado.current = valor;
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      void onCurva(valor);
+    }, 280);
+  }
 
   async function save() {
     if (!draft) return;
@@ -89,8 +126,52 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
     await onChange();
   }
 
+  const maior = live.reduce((max, item) => Math.max(max, item.proporcao), 0);
+
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-line bg-panel p-4 shadow-glow">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg text-stone-50">Curva da sorte</h2>
+            <p className="mt-1 max-w-2xl text-sm text-mist">
+              Vale para todos os atributos. 0 deixa cada valor com a mesma chance. 50 mantém a relação atual com o peso. 100 favorece ainda mais os comuns.
+            </p>
+          </div>
+          <p className="font-display text-3xl text-ember">{valorCurva}</p>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={valorCurva}
+          aria-label="Curva da sorte"
+          className="mt-4 w-full accent-ember"
+          onChange={(event) => mudarCurva(Number(event.target.value))}
+        />
+        <div className="mt-1 flex justify-between text-xs text-mist">
+          <span>0 · chances iguais</span>
+          <span>50 · relação atual</span>
+          <span>100 · comuns em alta</span>
+        </div>
+        <div className="mt-4 space-y-2">
+          {live.length === 0 && <p className="text-sm text-mist">Escolha um atributo para ver a distribuição.</p>}
+          {live.map((item) => (
+            <div key={item.id} className="grid grid-cols-[9rem_1fr_4.5rem] items-center gap-2 text-sm">
+              <span className="truncate text-stone-200" title={item.nome}>{item.nome}</span>
+              <div className="h-3 overflow-hidden rounded-full bg-ink">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${maior > 0 ? (item.proporcao / maior) * 100 : 0}%`, background: item.corFundo }}
+                />
+              </div>
+              <span className="text-right tabular-nums text-ember">{(item.proporcao * 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</span>
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
       <aside className="space-y-2">
         <button
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink"
@@ -118,20 +199,21 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
             <label className="text-sm text-mist">Ícone
               <input className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" value={draft.icone} onChange={(e) => setDraft({ ...draft, icone: e.target.value })} />
             </label>
-            <label className="text-sm text-mist">Destaque
+            <label className="text-sm text-mist">Cor do título
               <span className="mt-1 flex items-center gap-2">
                 <input type="color" value={toColor(draft.cor_destaque)} onChange={(e) => setDraft({ ...draft, cor_destaque: e.target.value })} />
                 <input className="w-full rounded-lg border border-line bg-ink px-2 py-2" value={draft.cor_destaque} onChange={(e) => setDraft({ ...draft, cor_destaque: e.target.value })} />
               </span>
             </label>
           </div>
+          <p className="mt-3 text-sm text-mist">Cada fatia usa uma cor sólida. A mesma cor entra no máximo duas vezes.</p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="text-mist">
                 <tr>
                   <th className="pb-2">Item</th>
                   <th>Peso</th>
-                  <th>Cores</th>
+                  <th>Fatia</th>
                   <th>Fonte</th>
                   <th>Meme</th>
                   <th>Chance</th>
@@ -142,23 +224,26 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
               <tbody>
                 {draft.itens.map((item, index) => {
                   const calc = live[index];
+                  const tom = tons[index];
                   return (
                     <tr key={item.id ?? index} className="border-t border-line">
                       <td className="py-2 pr-2">
-                        <input className="w-full rounded-lg border border-line bg-ink px-2 py-1" value={item.nome} onChange={(e) => patchItem(setDraft, index, { nome: e.target.value })} />
+                        <input maxLength={LIMITE_ROTULO} className="w-full rounded-lg border border-line bg-ink px-2 py-1" value={item.nome} onChange={(e) => patchItem(setDraft, index, { nome: [...e.target.value].slice(0, LIMITE_ROTULO).join("") })} />
                       </td>
                       <td className="pr-2">
                         <input type="number" min={0.1} step={0.1} className="w-20 rounded-lg border border-line bg-ink px-2 py-1" value={item.peso} onChange={(e) => patchItem(setDraft, index, { peso: Number(e.target.value) })} />
                       </td>
                       <td className="pr-2">
-                        <span className="flex gap-1">
-                          <input type="color" value={toColor(item.cor_fundo)} onChange={(e) => patchItem(setDraft, index, { cor_fundo: e.target.value })} title="Fundo" />
-                          <input type="color" value={toColor(item.cor_letra)} onChange={(e) => patchItem(setDraft, index, { cor_letra: e.target.value })} title="Letra" />
+                        <span
+                          className="inline-flex h-8 min-w-14 items-center justify-center rounded-lg px-2 text-xs font-semibold"
+                          style={{ background: tom?.corFundo ?? "#b45309", color: tom?.corLetra ?? "#111111" }}
+                        >
+                          Aa
                         </span>
                       </td>
                       <td className="pr-2">
                         <select className="rounded-lg border border-line bg-ink px-2 py-1" value={item.tipo_letra} onChange={(e) => patchItem(setDraft, index, { tipo_letra: e.target.value })}>
-                          {FONTS.map((font) => <option key={font}>{font}</option>)}
+                          {(FONT_OPTIONS.some((font) => font.name === item.tipo_letra) ? FONT_OPTIONS : [{ name: item.tipo_letra }, ...FONT_OPTIONS]).map((font) => <option key={font.name}>{font.name}</option>)}
                         </select>
                       </td>
                       <td className="pr-2">
@@ -166,7 +251,7 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
                           {TAGS.map((tag) => <option key={tag || "nenhum"} value={tag}>{tag || "nenhum"}</option>)}
                         </select>
                       </td>
-                      <td className="pr-2 text-ember">{calc ? `${(calc.chance * 100).toFixed(2)}%` : "—"}</td>
+                      <td className="pr-2 text-ember">{calc ? `${(calc.proporcao * 100).toFixed(2)}%` : "—"}</td>
                       <td className="pr-2">{calc ? `${calc.angulo.toFixed(1)}°` : "—"}</td>
                       <td>
                         <button className="text-mist hover:text-red-300" onClick={() => setDraft({ ...draft, itens: draft.itens.filter((_, i) => i !== index) })}>
@@ -193,6 +278,7 @@ export function AttributesPanel({ atributos, onChange }: { atributos: ApiCategor
       ) : (
         <p className="text-mist">Escolha ou crie uma categoria.</p>
       )}
+    </div>
     </div>
   );
 }

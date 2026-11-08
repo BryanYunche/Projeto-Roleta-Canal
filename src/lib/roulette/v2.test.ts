@@ -6,8 +6,8 @@ import { decorateItems } from "./engine";
 
 const pesos = [2, 8, 20, 60, 200, 1000];
 const chances = dropChances(pesos);
-assert.equal(chances[0], 0.5);
-assert.ok(Math.abs(chances[5] - 0.001) < 1e-9);
+assert.ok(chances[0] > chances[1] && chances[4] > chances[5]);
+assert.ok(chances[0] / chances[5] < 30);
 
 const comAudio: MemeModel = {
   id: "com",
@@ -53,6 +53,11 @@ function roleta(modo: RoletaModel["modoMusica"], faixaId: string | null): Roleta
     volumeMusica: 0.4,
     fadeInSegundos: 0.5,
     fadeOutSegundos: 0.5,
+    estiloTick: "MADEIRA",
+    volumeTick: 0.55,
+    gapTickSegundos: 0,
+    estiloSelecao: "IMPACTO",
+    volumeSelecao: 0.7,
     categorias: [
       {
         id: "afinidade",

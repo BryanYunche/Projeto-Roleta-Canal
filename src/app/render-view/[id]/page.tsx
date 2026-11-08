@@ -16,9 +16,9 @@ function RenderCanvas() {
   useEffect(() => {
     document.body.style.overflow = "hidden";
     let ignore = false;
-    api<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas: ApiFaixa[] }>(`/api/v1/roulettes/${params.id}`)
+    api<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas: ApiFaixa[]; curva_chance?: number }>(`/api/v1/roulettes/${params.id}`)
       .then((data) => {
-        if (!ignore) setPack({ roleta: toRoleta(data.roleta), memes: data.memes.map(toMeme), faixas: data.faixas.map(toFaixa) });
+        if (!ignore) setPack({ roleta: toRoleta(data.roleta, data.curva_chance), memes: data.memes.map(toMeme), faixas: data.faixas.map(toFaixa) });
       })
       .catch((reason: Error) => {
         if (!ignore) setError(reason.message);

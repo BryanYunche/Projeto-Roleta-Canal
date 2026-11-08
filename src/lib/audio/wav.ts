@@ -1,4 +1,4 @@
-import { renderTimelineAudio } from "./click";
+import { renderTimelineAudio, type SelectionStyle, type TickStyle } from "./click";
 
 export function encodeWav(samples: Float32Array, sampleRate = 44100) {
   const header = 44;
@@ -23,6 +23,14 @@ export function encodeWav(samples: Float32Array, sampleRate = 44100) {
   return buffer;
 }
 
-export function timelineWav(ticks: number[], duration: number) {
-  return encodeWav(renderTimelineAudio(ticks, duration));
+export function timelineWav(
+  ticks: number[],
+  duration: number,
+  style: TickStyle = "MADEIRA",
+  volume = 0.55,
+  selections: number[] = [],
+  selectionStyle: SelectionStyle = "IMPACTO",
+  selectionVolume = 0.7,
+) {
+  return encodeWav(renderTimelineAudio(ticks, duration, 44100, style, volume, selections, selectionStyle, selectionVolume));
 }

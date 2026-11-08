@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decorateItems, estimarDuracao, simular } from "@/lib/roulette/engine";
+import { coresSolidas } from "@/lib/color/shade";
 import type { CategoriaModel, FaixaModel, ItemModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
 import { cleanTag, type categoriaInput, type itemInput, type memeInput, type roletaInput } from "@/server/schemas";
 import type { z } from "zod";
@@ -24,13 +25,18 @@ function toItem(row: ItemRow): Omit<ItemModel, "chance" | "proporcao" | "angulo"
   };
 }
 
-function toCategoria(row: CategoriaRow): CategoriaModel {
+function pintarItens<T extends { corFundo: string; corLetra: string }>(itens: T[]) {
+  const cores = coresSolidas(itens.length);
+  return itens.map((item, index) => ({ ...item, corFundo: cores[index].corFundo, corLetra: cores[index].corLetra }));
+}
+
+function toCategoria(row: CategoriaRow, curva: number): CategoriaModel {
   return {
     id: row.id,
     titulo: row.titulo,
     icone: row.icone,
     corDestaque: row.corDestaque,
-    itens: decorateItems(row.itens.map(toItem)),
+    itens: decorateItems(pintarItens(row.itens.map(toItem)), curva),
   };
 }
 
@@ -57,7 +63,7 @@ export function itemJson(item: ItemModel) {
     peso: item.peso,
     meme_tag: item.memeTag,
     chance_de_drop: round(item.chance, 6),
-    chance_percent: round(item.chance * 100, 3),
+    chance_percent: round(item.proporcao * 100, 3),
     proporcao: round(item.proporcao, 6),
     angulo: round(item.angulo, 4),
   };
@@ -153,23 +159,45 @@ export async function deleteMeme(id: string) {
   await prisma.memeAsset.delete({ where: { id } });
 }
 
+export async function lerCurvaChance() {
+  const row = await prisma.ajusteEstudio.findUnique({ where: { id: 1 } });
+  if (row) return row.curvaChance;
+  const criado = await prisma.ajusteEstudio.create({ data: { id: 1, curvaChance: 50 } });
+  return criado.curvaChance;
+}
+
+export async function salvarCurvaChance(curva: number) {
+  const valor = Math.round(Math.min(100, Math.max(0, curva)));
+  await prisma.ajusteEstudio.upsert({
+    where: { id: 1 },
+    update: { curvaChance: valor },
+    create: { id: 1, curvaChance: valor },
+  });
+  return valor;
+}
+
 export async function listCategorias() {
-  const rows = await prisma.categoriaAtributo.findMany({ include: categoriaInclude, orderBy: { titulo: "asc" } });
-  return rows.map(toCategoria);
+  const [rows, curva] = await Promise.all([
+    prisma.categoriaAtributo.findMany({ include: categoriaInclude, orderBy: { titulo: "asc" } }),
+    lerCurvaChance(),
+  ]);
+  return rows.map((row) => toCategoria(row, curva));
 }
 
 async function writeItens(categoriaId: string, itens: z.infer<typeof itemInput>[]) {
   const kept = itens.map((item) => item.id).filter((id): id is string => Boolean(id));
+  const cores = coresSolidas(itens.length);
   await prisma.itemAtributo.deleteMany({
     where: { categoriaId, id: kept.length ? { notIn: kept } : undefined },
   });
   for (let ordem = 0; ordem < itens.length; ordem++) {
     const item = itens[ordem];
+    const tom = cores[ordem];
     const data = {
       ordem,
       nome: item.nome,
-      corFundo: item.cor_fundo,
-      corLetra: item.cor_letra,
+      corFundo: tom.corFundo,
+      corLetra: tom.corLetra,
       tipoLetra: item.tipo_letra,
       peso: item.peso,
       memeTag: cleanTag(item.meme_tag),
@@ -201,7 +229,7 @@ export async function updateCategoria(id: string, input: z.infer<typeof categori
 
 export async function getCategoria(id: string) {
   const row = await prisma.categoriaAtributo.findUnique({ where: { id }, include: categoriaInclude });
-  return row ? toCategoria(row) : null;
+  return row ? toCategoria(row, await lerCurvaChance()) : null;
 }
 
 export async function deleteCategoria(id: string) {
@@ -221,7 +249,7 @@ async function loadRoletaRow(id: string) {
   });
 }
 
-function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>): RoletaModel {
+function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>, curva: number): RoletaModel {
   return {
     id: row.id,
     nomeProjeto: row.nomeProjeto,
@@ -237,7 +265,12 @@ function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>): 
     volumeMusica: row.volumeMusica,
     fadeInSegundos: row.fadeInSegundos,
     fadeOutSegundos: row.fadeOutSegundos,
-    categorias: row.categorias.map((link) => toCategoria(link.categoria)),
+    estiloTick: row.estiloTick,
+    volumeTick: row.volumeTick,
+    gapTickSegundos: row.gapTickSegundos,
+    estiloSelecao: row.estiloSelecao,
+    volumeSelecao: row.volumeSelecao,
+    categorias: row.categorias.map((link) => toCategoria(link.categoria, curva)),
   };
 }
 
@@ -252,14 +285,14 @@ export async function listRoletas() {
     },
     orderBy: { updatedAt: "desc" },
   });
-  const memes = await listMemes();
-  return rows.map((row) => ({ model: toRoleta(row), memes }));
+  const [memes, curva] = await Promise.all([listMemes(), lerCurvaChance()]);
+  return rows.map((row) => ({ model: toRoleta(row, curva), memes }));
 }
 
 export async function getRoleta(id: string) {
   const row = await loadRoletaRow(id);
   if (!row) return null;
-  return toRoleta(row);
+  return toRoleta(row, await lerCurvaChance());
 }
 
 export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
@@ -279,6 +312,11 @@ export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
     volume_musica: roleta.volumeMusica,
     fade_in_segundos: roleta.fadeInSegundos,
     fade_out_segundos: roleta.fadeOutSegundos,
+    estilo_tick: roleta.estiloTick,
+    volume_tick: roleta.volumeTick,
+    gap_tick_segundos: roleta.gapTickSegundos,
+    estilo_selecao: roleta.estiloSelecao,
+    volume_selecao: roleta.volumeSelecao,
     categorias: roleta.categorias.map(categoriaJson),
     duracao_estimada: {
       atributos: estimativa.atributos,
@@ -313,6 +351,11 @@ export async function createRoleta(input: z.infer<typeof roletaInput>) {
       volumeMusica: input.volume_musica,
       fadeInSegundos: input.fade_in_segundos,
       fadeOutSegundos: input.fade_out_segundos,
+      estiloTick: input.estilo_tick,
+      volumeTick: input.volume_tick,
+      gapTickSegundos: input.gap_tick_segundos,
+      estiloSelecao: input.estilo_selecao,
+      volumeSelecao: input.volume_selecao,
       categorias: {
         create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
       },
@@ -340,6 +383,11 @@ export async function updateRoleta(id: string, input: z.infer<typeof roletaInput
       volumeMusica: input.volume_musica,
       fadeInSegundos: input.fade_in_segundos,
       fadeOutSegundos: input.fade_out_segundos,
+      estiloTick: input.estilo_tick,
+      volumeTick: input.volume_tick,
+      gapTickSegundos: input.gap_tick_segundos,
+      estiloSelecao: input.estilo_selecao,
+      volumeSelecao: input.volume_selecao,
       categorias: {
         create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
       },

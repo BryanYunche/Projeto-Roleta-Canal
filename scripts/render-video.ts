@@ -24,10 +24,10 @@ main().catch((error) => {
 async function main() {
 const payload = await fetch(`${base}/api/v1/roulettes/${id}`).then(async (response) => {
   if (!response.ok) throw new Error(await response.text());
-  return response.json() as Promise<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas?: ApiFaixa[] }>;
+  return response.json() as Promise<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas?: ApiFaixa[]; curva_chance?: number }>;
 });
 
-const roleta = toRoleta(payload.roleta);
+const roleta = toRoleta(payload.roleta, payload.curva_chance ?? 50);
 const memes = payload.memes.map(toMeme);
 const faixas = (payload.faixas ?? []).map(toFaixa);
 const sim = simular(roleta, memes, seed, faixas);
@@ -48,7 +48,7 @@ try {
     const time = Math.min(sim.duracaoExata, frame / fps);
     await page.evaluate((value) => window.__forge?.renderFrame(value), time);
     const file = path.join(temp, `f${String(frame).padStart(5, "0")}.jpg`);
-    await page.screenshot({ path: file, type: "jpeg", quality: 78 });
+    await page.screenshot({ path: file, type: "jpeg", quality: 95 });
     if (frame % 24 === 0) console.error(`frame ${frame + 1}/${frames}`);
   }
 } finally {
@@ -56,7 +56,8 @@ try {
 }
 
 const wav = path.join(temp, "ticks.wav");
-await writeFile(wav, timelineWav(sim.ticks, videoDuration));
+const selections = sim.phases.filter((phase) => phase.kind === "spin").map((phase) => phase.t1);
+await writeFile(wav, timelineWav(sim.ticks, videoDuration, roleta.estiloTick, roleta.volumeTick, selections, roleta.estiloSelecao, roleta.volumeSelecao));
 await mkdir(path.dirname(out), { recursive: true });
 await runFfmpeg(muxArgs({
   frames: path.join(temp, "f%05d.jpg"),
@@ -132,6 +133,8 @@ function muxArgs(input: {
     "-map", "[a]",
     "-t", input.duration.toFixed(3),
     "-c:v", "libx264",
+    "-preset", "medium",
+    "-crf", "16",
     "-pix_fmt", "yuv420p",
     "-r", String(input.fps),
     "-c:a", "aac",

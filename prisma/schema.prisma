@@ -27,6 +27,31 @@ enum ModoMusica {
   SEM
 }
 
+enum EstiloTick {
+  MADEIRA
+  SINO
+  DIGITAL
+  ARCADE
+  CRISTAL
+  TAMBOR
+  MOEDA
+  HARPA
+  GOTA
+  MUDO
+}
+
+enum EstiloSelecao {
+  IMPACTO
+  FANFARRA
+  CRISTAL
+  HARPA
+  CORO
+  MOEDA
+  SINO
+  VITORIA
+  MUDO
+}
+
 model CategoriaAtributo {
   id          String           @id @default(cuid())
   titulo      String
@@ -109,9 +134,19 @@ model RoletaConfig {
   volumeMusica            Float             @default(0.45)
   fadeInSegundos          Float             @default(1.2)
   fadeOutSegundos         Float             @default(1.4)
+  estiloTick              EstiloTick        @default(MADEIRA)
+  volumeTick              Float             @default(0.55)
+  gapTickSegundos         Float             @default(0.055)
+  estiloSelecao           EstiloSelecao     @default(IMPACTO)
+  volumeSelecao           Float             @default(0.7)
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
   categorias              RoletaCategoria[]
+}
+
+model AjusteEstudio {
+  id          Int @id @default(1)
+  curvaChance Int @default(50)
 }
 
 model RoletaCategoria {

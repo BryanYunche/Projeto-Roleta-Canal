@@ -28,47 +28,75 @@ export async function POST(request: Request, ctx: Ctx) {
   const origin = new URL(request.url).origin;
   const filename = `${slug(roleta.nomeProjeto)}-${seed}.mp4`;
   const arquivo = path.join(process.cwd(), "output", "videos", filename);
-  try {
-    const { stdout } = await runRenderer([
-      "--base", origin,
-      "--id", id,
-      "--seed", String(seed),
-      "--fps", String(parsed.data.fps),
-      "--out", arquivo,
-    ]);
-    const line = stdout.trim().split("\n").filter((row) => row.startsWith("RESULT ")).at(-1);
-    const reported = line ? (JSON.parse(line.slice(7)) as { arquivo: string; frames: number; fps: number }) : null;
-    return json({
-      arquivo: reported?.arquivo ?? arquivo,
-      download_url: `/api/v1/videos/${filename}`,
-      fps: parsed.data.fps,
-      frames: reported?.frames ?? null,
-      ficha,
-    });
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : "Falha na renderização.", 500);
+  const payload = {
+    arquivo,
+    download_url: `/api/v1/videos/${filename}`,
+    fps: parsed.data.fps,
+    ficha,
+  };
+  const stream = (request.headers.get("accept") ?? "").includes("application/x-ndjson");
+  if (!stream) {
+    try {
+      const reported = await runRenderer(origin, id, seed, parsed.data.fps, arquivo);
+      return json({ ...payload, arquivo: reported?.arquivo ?? arquivo, frames: reported?.frames ?? null });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : "Falha na renderização.", 500);
+    }
   }
+
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    start(controller) {
+      const send = (event: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      send({ progress: 0.08, label: "Abrindo o quadro 9:16" });
+      runRenderer(origin, id, seed, parsed.data.fps, arquivo, (frame, total) => {
+        send({ progress: Math.min(0.96, 0.08 + (frame / total) * 0.88), label: `Quadro ${frame} de ${total}`, frame, total });
+      }).then((reported) => {
+        send({ ...payload, arquivo: reported?.arquivo ?? arquivo, frames: reported?.frames ?? null, progress: 1, label: "Vídeo pronto" });
+        controller.close();
+      }).catch((error: unknown) => {
+        send({ error: error instanceof Error ? error.message : "Falha na renderização." });
+        controller.close();
+      });
+    },
+  });
+  return new Response(body, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" } });
 }
 
 function slug(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "roleta";
 }
 
-function runRenderer(args: string[]) {
+function runRenderer(origin: string, id: string, seed: number, fps: number, arquivo: string, onFrame?: (frame: number, total: number) => void) {
   const cli = path.join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
-  return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+  const args = ["--base", origin, "--id", id, "--seed", String(seed), "--fps", String(fps), "--out", arquivo];
+  return new Promise<{ arquivo: string; frames: number; fps: number } | null>((resolve, reject) => {
+    const env = { ...process.env };
+    delete env.PLAYWRIGHT_BROWSERS_PATH;
     const child = spawn(process.execPath, [cli, "scripts/render-video.ts", ...args], {
       cwd: process.cwd(),
-      env: process.env,
+      env,
     });
     let stdout = "";
     let stderr = "";
+    let pending = "";
     child.stdout.on("data", (chunk) => { stdout += String(chunk); });
-    child.stderr.on("data", (chunk) => { stderr += String(chunk); });
+    child.stderr.on("data", (chunk) => {
+      const text = String(chunk);
+      stderr += text;
+      pending = (pending + text).slice(-400);
+      const matches = [...pending.matchAll(/frame (\d+)\/(\d+)/g)];
+      const last = matches.at(-1);
+      if (last) onFrame?.(Number(last[1]), Number(last[2]));
+    });
     child.on("error", reject);
     child.on("close", (code) => {
-      if (code === 0) resolve({ stdout, stderr });
-      else reject(new Error((stderr || stdout || `Renderização encerrou com código ${code}`).slice(-4000)));
+      if (code !== 0) {
+        reject(new Error((stderr || stdout || `Renderização encerrou com código ${code}`).slice(-4000)));
+        return;
+      }
+      const line = stdout.trim().split("\n").filter((row) => row.startsWith("RESULT ")).at(-1);
+      resolve(line ? JSON.parse(line.slice(7)) as { arquivo: string; frames: number; fps: number } : null);
     });
   });
 }
