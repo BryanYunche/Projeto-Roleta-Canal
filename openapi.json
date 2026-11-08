@@ -3,7 +3,7 @@
   "info": {
     "title": "RouletteForge Studio API",
     "version": "3.0.0",
-    "description": "API headless para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. A chance_de_drop é o inverso do peso: o maior peso vale 0.001, o menor vale 0.500 e o restante interpola 1/peso. Os ângulos normalizam essa chance para 360 graus."
+    "description": "API para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. As fatias são iguais. A chance cai com o peso, na curva global de 0 a 100, com teto de 50% e piso de 0,01%."
   },
   "servers": [{ "url": "http://localhost:3000" }],
   "paths": {

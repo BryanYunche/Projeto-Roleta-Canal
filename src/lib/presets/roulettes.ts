@@ -63,7 +63,7 @@ export type ItemPreset = {
   corFundo: string;
   corLetra: string;
   tipoLetra: string;
-  memeTag: null;
+  memeTag: string;
 };
 
 export type RoletaPreset = {
@@ -79,6 +79,16 @@ export type RoletaPreset = {
   itens: ItemPreset[];
 };
 
+/** Do mais comum ao mais raro. Aura e ego ficam no topo da escala. */
+export function tagPorPeso(peso: number) {
+  if (peso <= 20) return "comum";
+  if (peso <= 75) return "incomum";
+  if (peso <= 220) return "lendario";
+  if (peso <= 450) return "mitico";
+  if (peso <= 800) return "aura";
+  return "ego";
+}
+
 export function mapearItem(index: number, nome: string, universo: UniversoPreset, quantidade: number): ItemPreset {
   const tom = coresSolidas(quantidade)[index];
   return {
@@ -88,7 +98,7 @@ export function mapearItem(index: number, nome: string, universo: UniversoPreset
     corFundo: tom.corFundo,
     corLetra: tom.corLetra,
     tipoLetra: UNIVERSO_FONTE[universo],
-    memeTag: null,
+    memeTag: tagPorPeso(PESOS[index]),
   };
 }
 

@@ -16,6 +16,7 @@ for (const roleta of PRESET_ROLETAS) {
   const usos = new Map<string, number>();
   roleta.itens.forEach((item, index) => {
     assert.equal(item.peso, PESOS[index]);
+    assert.equal(item.memeTag, ["comum", "comum", "comum", "comum", "incomum", "incomum", "incomum", "lendario", "lendario", "lendario", "mitico", "mitico", "aura", "aura", "ego"][index]);
     assert.equal(item.tipoLetra, roleta.tipoLetra);
     assert.ok([...item.nome].length <= LIMITE_ROTULO, `${roleta.nome}: ${item.nome}`);
     assert.equal(vistos.has(item.nome), false, `${roleta.nome} repete ${item.nome}`);

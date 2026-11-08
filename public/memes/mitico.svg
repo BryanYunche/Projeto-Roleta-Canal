@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <rect width="640" height="640" rx="48" fill="#881337"/>
+  <polygon points="320,90 360,210 490,210 386,286 424,410 320,336 216,410 254,286 150,210 280,210" fill="#fecdd3"/>
+  <text x="320" y="520" text-anchor="middle" font-family="Inter, sans-serif" font-size="64" font-weight="700" fill="#fff1f2">MÍTICO</text>
+</svg>

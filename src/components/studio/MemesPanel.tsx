@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { api, type ApiMeme } from "@/lib/api";
 
-const SUGGESTED = ["engraçado", "triste", "surpreso", "ansioso", "sortudo", "azarado"];
+const SUGGESTED = ["comum", "incomum", "lendario", "mitico", "aura", "ego", "engraçado", "triste", "surpreso", "ansioso", "sortudo", "azarado"];
 
 export function MemesPanel({
   memes,

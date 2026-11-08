@@ -54,7 +54,7 @@ export function paintFrame(
   if (sample.meme && sample.memeAlpha > 0) {
     paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, images);
   }
-  paintPower(ctx, sample.power, poderMaximo(roleta.categorias));
+  paintPower(ctx, sample.power, poderMaximo(roleta.categorias), time);
   paintFooter(ctx, sample.footer);
   paintPips(ctx, roleta.categorias.length, sample.index);
 }
@@ -244,7 +244,7 @@ function paintMeme(
   ctx.restore();
 }
 
-function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number) {
+function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number, time: number) {
   const x = 900;
   const y = 420;
   const w = 92;
@@ -255,7 +255,8 @@ function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number) {
   ctx.strokeStyle = "#3a3128";
   ctx.stroke();
   const teto = max / 8;
-  const pct = teto > 0 ? Math.max(0, Math.min(1, power / teto)) : 0;
+  const razao = teto > 0 ? Math.max(0, power / teto) : 0;
+  const pct = Math.min(1, razao);
   const fillH = (h - 16) * pct;
   const grad = ctx.createLinearGradient(0, y + h, 0, y);
   grad.addColorStop(0, "#fbbf24");
@@ -264,6 +265,7 @@ function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number) {
   round(ctx, x + 8, y + h - 8 - fillH, w - 16, fillH, 20);
   ctx.fillStyle = grad;
   ctx.fill();
+  if (razao > 1) paintDerrame(ctx, x, y, w, h, time, razao - 1);
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
   ctx.rotate(-Math.PI / 2);
@@ -272,12 +274,44 @@ function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number) {
   ctx.textAlign = "center";
   ctx.fillText("PODER", 0, 0);
   ctx.restore();
-  ctx.fillStyle = "#f8f1e4";
-  const valor = pct * 1000;
+  ctx.fillStyle = razao > 1 ? "#fb7185" : "#f8f1e4";
+  const valor = razao * 1000;
   const leitura = `${valor.toLocaleString("pt-BR", { maximumFractionDigits: valor >= 100 ? 0 : 1, minimumFractionDigits: valor >= 100 ? 0 : 1 })}%`;
-  ctx.font = `700 ${fit(ctx, leitura, "Inter", 280, 28, 16) || 16}px Inter`;
+  ctx.font = `700 ${fit(ctx, leitura, "Inter", 160, 28, 14) || 14}px Inter`;
   ctx.textAlign = "center";
   ctx.fillText(leitura, x + w / 2, y + h + 46);
+}
+
+/** A ponta direita da barra racha e o excesso escorre na borda, fora da roleta. */
+function paintDerrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, time: number, excesso: number) {
+  const forca = Math.max(0.35, Math.min(1, excesso / 1.5));
+  const ponta = x + w - 6;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ponta - 8, y - 8, FRAME_W - ponta + 8, h + 40);
+  ctx.clip();
+  ctx.translate(0, Math.sin(time * 22) * 1.5);
+  ctx.strokeStyle = `rgba(255, 248, 238, ${0.85 * forca})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(ponta - 4, y + 10);
+  ctx.lineTo(ponta + 10, y + 22);
+  ctx.lineTo(ponta + 2, y + 34);
+  ctx.lineTo(ponta + 16, y + 48);
+  ctx.stroke();
+  const gotas = 5 + Math.round(forca * 4);
+  for (let i = 0; i < gotas; i++) {
+    const ciclo = 0.9 + (i % 4) * 0.18;
+    const t = ((time * (0.7 + forca * 0.4) + i * 0.23) % ciclo) / ciclo;
+    const gx = ponta + 10 + (i % 3) * 18;
+    const gy = y + 28 + t * Math.min(520, h * 0.42);
+    const raio = (9 - t * 5) * forca;
+    ctx.beginPath();
+    ctx.arc(gx, gy, Math.max(2, raio), 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 === 0 ? `rgba(251, 146, 60, ${0.9 - t * 0.45})` : `rgba(251, 191, 36, ${0.85 - t * 0.4})`;
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {

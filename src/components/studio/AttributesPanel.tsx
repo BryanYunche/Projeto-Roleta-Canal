@@ -7,7 +7,22 @@ import { FONT_OPTIONS } from "@/lib/fonts";
 import { LIMITE_ROTULO, coresSolidas } from "@/lib/color/shade";
 import { decorateItems } from "@/lib/roulette/engine";
 
-const TAGS = ["", "engraçado", "triste", "surpreso", "ansioso", "sortudo", "azarado", "epico"];
+const TAGS = [
+  { value: "", label: "nenhum" },
+  { value: "comum", label: "comum" },
+  { value: "incomum", label: "incomum" },
+  { value: "lendario", label: "lendário" },
+  { value: "mitico", label: "mítico" },
+  { value: "aura", label: "aura" },
+  { value: "ego", label: "ego" },
+  { value: "engraçado", label: "engraçado" },
+  { value: "triste", label: "triste" },
+  { value: "surpreso", label: "surpreso" },
+  { value: "ansioso", label: "ansioso" },
+  { value: "sortudo", label: "sortudo" },
+  { value: "azarado", label: "azarado" },
+  { value: "epico", label: "épico" },
+];
 
 type DraftItem = {
   id?: string;
@@ -248,7 +263,7 @@ export function AttributesPanel({
                       </td>
                       <td className="pr-2">
                         <select className="rounded-lg border border-line bg-ink px-2 py-1" value={item.meme_tag} onChange={(e) => patchItem(setDraft, index, { meme_tag: e.target.value })}>
-                          {TAGS.map((tag) => <option key={tag || "nenhum"} value={tag}>{tag || "nenhum"}</option>)}
+                          {TAGS.map((tag) => <option key={tag.value || "nenhum"} value={tag.value}>{tag.label}</option>)}
                         </select>
                       </td>
                       <td className="pr-2 text-ember">{calc ? `${(calc.proporcao * 100).toFixed(2)}%` : "—"}</td>

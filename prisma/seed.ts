@@ -1,6 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient, TipoMidia } from "@prisma/client";
+import { PrismaClient, TipoMidia, type EstiloSelecao, type EstiloTick, type ModoMusica, type TemaRoleta } from "@prisma/client";
 import { encodeWav } from "../src/lib/audio/wav";
 import { PRESET_ROLETAS, resumoPresets, type RoletaPreset } from "../src/lib/presets/roulettes";
 
@@ -19,6 +19,12 @@ async function main() {
     { titulo: "Olhos Surpresos", arquivoUrl: "/memes/olhos-surpresos.svg", tipoMidia: TipoMidia.IMAGE, tags: ["surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
     { titulo: "Suor Ansioso", arquivoUrl: "/memes/suor-ansioso.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ansioso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
     { titulo: "Rock Eyebrow", arquivoUrl: "/memes/rock-eyebrow.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado", "surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
+    { titulo: "Comum", arquivoUrl: "/memes/comum.svg", tipoMidia: TipoMidia.IMAGE, tags: ["comum"], audioUrl: null, defaultDurationMs: 2200, audioDurationMs: null },
+    { titulo: "Incomum", arquivoUrl: "/memes/incomum.svg", tipoMidia: TipoMidia.IMAGE, tags: ["incomum"], audioUrl: null, defaultDurationMs: 2200, audioDurationMs: null },
+    { titulo: "Lendário", arquivoUrl: "/memes/lendario.svg", tipoMidia: TipoMidia.IMAGE, tags: ["lendario"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
+    { titulo: "Mítico", arquivoUrl: "/memes/mitico.svg", tipoMidia: TipoMidia.IMAGE, tags: ["mitico"], audioUrl: null, defaultDurationMs: 2800, audioDurationMs: null },
+    { titulo: "Aura", arquivoUrl: "/memes/aura.svg", tipoMidia: TipoMidia.IMAGE, tags: ["aura"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
+    { titulo: "Ego", arquivoUrl: "/memes/ego.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ego"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
   ];
 
   for (const meme of memes) {
@@ -29,15 +35,80 @@ async function main() {
     await upsertCategoria(preset);
   }
   await prisma.roletaConfig.deleteMany({ where: { nomeProjeto: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } });
+  const projetos = JSON.parse(await readFile(path.join(process.cwd(), "prisma", "projetos.json"), "utf8")) as ProjetoSalvo[];
+  await garantirProjetos(projetos);
 
   const resumo = resumoPresets();
   const noBanco = await prisma.roletaConfig.count({ where: { nomeProjeto: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } });
+  const salvos = await prisma.roletaConfig.count({ where: { nomeProjeto: { in: projetos.map((projeto) => projeto.nome) } } });
   const atributos = await prisma.itemAtributo.count({
     where: { categoria: { titulo: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } },
   });
-  console.log(`Catálogo: ${resumo.roletas} atributos / ${resumo.atributos} valores. Roletas preset no banco: ${noBanco}. Itens: ${atributos}.`);
-  if (noBanco !== 0 || atributos !== 720) {
-    throw new Error(`Seed incompleto: esperado 0 roletas preset e 720 itens, veio ${noBanco} e ${atributos}.`);
+  console.log(`Catálogo: ${resumo.roletas} atributos / ${resumo.atributos} valores. Projetos: ${salvos}. Itens: ${atributos}.`);
+  if (noBanco !== 0 || atributos !== 720 || salvos !== projetos.length) {
+    throw new Error(`Seed incompleto: esperado 0 roletas de categoria, ${projetos.length} projetos e 720 itens; veio ${noBanco}, ${salvos} e ${atributos}.`);
+  }
+}
+
+type ProjetoSalvo = {
+  nome: string;
+  tema: TemaRoleta;
+  corFundoVideo: string;
+  corLetraGlobal: string;
+  tempoGiroSegundos: number;
+  tempoMemeSegundos: number;
+  tempoTransicaoSegundos: number;
+  tempoFichaFinalSegundos: number;
+  modoMusica: ModoMusica;
+  faixa: string | null;
+  volumeMusica: number;
+  fadeInSegundos: number;
+  fadeOutSegundos: number;
+  estiloTick: EstiloTick;
+  volumeTick: number;
+  gapTickSegundos: number;
+  estiloSelecao: EstiloSelecao;
+  volumeSelecao: number;
+  categorias: string[];
+};
+
+async function garantirProjetos(projetos: ProjetoSalvo[]) {
+  for (const projeto of projetos) {
+    const categorias: string[] = [];
+    for (const titulo of projeto.categorias) {
+      const categoria = await prisma.categoriaAtributo.findFirst({ where: { titulo }, orderBy: { createdAt: "asc" } });
+      if (!categoria) throw new Error(`Categoria ausente para a roleta ${projeto.nome}: ${titulo}`);
+      categorias.push(categoria.id);
+    }
+    const faixa = projeto.faixa ? await prisma.faixaMusica.findFirst({ where: { nome: projeto.faixa }, orderBy: { createdAt: "asc" } }) : null;
+    const data = {
+      nomeProjeto: projeto.nome,
+      tema: projeto.tema,
+      corFundoVideo: projeto.corFundoVideo,
+      corLetraGlobal: projeto.corLetraGlobal,
+      tempoGiroSegundos: projeto.tempoGiroSegundos,
+      tempoMemeSegundos: projeto.tempoMemeSegundos,
+      tempoTransicaoSegundos: projeto.tempoTransicaoSegundos,
+      tempoFichaFinalSegundos: projeto.tempoFichaFinalSegundos,
+      modoMusica: projeto.modoMusica,
+      faixaId: faixa?.id ?? null,
+      volumeMusica: projeto.volumeMusica,
+      fadeInSegundos: projeto.fadeInSegundos,
+      fadeOutSegundos: projeto.fadeOutSegundos,
+      estiloTick: projeto.estiloTick,
+      volumeTick: projeto.volumeTick,
+      gapTickSegundos: projeto.gapTickSegundos,
+      estiloSelecao: projeto.estiloSelecao,
+      volumeSelecao: projeto.volumeSelecao,
+      categorias: { create: categorias.map((categoriaId, ordem) => ({ categoriaId, ordem })) },
+    };
+    const existente = await prisma.roletaConfig.findFirst({ where: { nomeProjeto: projeto.nome }, orderBy: { createdAt: "asc" } });
+    if (existente) {
+      await prisma.roletaCategoria.deleteMany({ where: { roletaId: existente.id } });
+      await prisma.roletaConfig.update({ where: { id: existente.id }, data });
+    } else {
+      await prisma.roletaConfig.create({ data });
+    }
   }
 }
 

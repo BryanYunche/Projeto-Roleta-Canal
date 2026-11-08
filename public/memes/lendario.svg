@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <rect width="640" height="640" rx="48" fill="#78350f"/>
+  <path d="M230 250 L260 150 L320 220 L380 140 L410 250 Z" fill="#fbbf24"/>
+  <circle cx="320" cy="300" r="78" fill="#fef3c7"/>
+  <circle cx="294" cy="290" r="10" fill="#451a03"/>
+  <circle cx="346" cy="290" r="10" fill="#451a03"/>
+  <path d="M292 328 Q320 352 348 328" fill="none" stroke="#451a03" stroke-width="8" stroke-linecap="round"/>
+  <text x="320" y="500" text-anchor="middle" font-family="Inter, sans-serif" font-size="52" font-weight="700" fill="#fef3c7">LENDÁRIO</text>
+</svg>
