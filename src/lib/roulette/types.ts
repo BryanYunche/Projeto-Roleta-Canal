@@ -123,6 +123,8 @@ export type Sample =
       meme: MemeModel | null;
       memeScale: number;
       memeAlpha: number;
+      /** Segundos desde que o meme entrou na tela; escolhe o quadro do GIF. */
+      memeElapsed: number;
       power: number;
       footer: string | null;
       pointerItem: ItemModel | null;

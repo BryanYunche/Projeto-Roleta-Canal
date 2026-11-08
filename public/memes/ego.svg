@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
-  <rect width="640" height="640" rx="48" fill="#4c1d95"/>
-  <circle cx="320" cy="250" r="100" fill="#ede9fe"/>
-  <path d="M270 230 Q320 180 370 230" fill="none" stroke="#4c1d95" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="292" cy="250" r="10" fill="#2e1065"/>
-  <circle cx="348" cy="250" r="10" fill="#2e1065"/>
-  <path d="M290 292 Q320 274 350 292" fill="none" stroke="#2e1065" stroke-width="8" stroke-linecap="round"/>
-  <text x="320" y="480" text-anchor="middle" font-family="Inter, sans-serif" font-size="78" font-weight="700" fill="#f5f3ff">EGO</text>
-</svg>

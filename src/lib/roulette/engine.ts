@@ -298,8 +298,10 @@ export function amostrar(sim: Simulation, time: number): Sample {
   let meme: MemeModel | null = null;
   let memeScale = 1;
   let memeAlpha = 0;
+  let memeElapsed = 0;
   if (phase.kind === "meme" && hit.meme) {
     meme = hit.meme;
+    memeElapsed = t - phase.t0;
     const p = (t - phase.t0) / (phase.t1 - phase.t0);
     if (p < 0.18) memeScale = 0.45 + (p / 0.18) * 0.7;
     else if (p < 0.32) memeScale = 1.15 - ((p - 0.18) / 0.14) * 0.15;
@@ -316,6 +318,7 @@ export function amostrar(sim: Simulation, time: number): Sample {
     meme,
     memeScale,
     memeAlpha,
+    memeElapsed,
     power,
     footer,
     pointerItem: pointer,

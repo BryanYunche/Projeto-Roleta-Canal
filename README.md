@@ -44,9 +44,13 @@ A maior chance de um valor fica em 50%. A menor fica em 0,01%. O gráfico ao lad
 
 ### Memes
 
-Um meme é uma imagem, GIF ou vídeo com uma ou mais tags. Quando o valor sorteado tem a mesma tag, o vídeo mostra um meme dessa tag. As tags de raridade já cadastradas são `comum`, `incomum`, `lendario`, `mitico`, `aura` e `ego`. Os memes antigos de reação (`engraçado`, `triste`, `surpreso`, `ansioso`) continuam disponíveis.
+Um meme é uma imagem, GIF ou vídeo com uma ou mais tags. Quando o valor sorteado tem a mesma tag, o vídeo sorteia um meme dessa tag. As tags de raridade são `comum`, `incomum`, `lendario`, `mitico`, `aura` e `ego`. As de reação são `engraçado`, `triste`, `surpreso` e `ansioso`.
 
-A duração na tela segue o áudio do meme, quando ele existe. Sem áudio, usa a duração cadastrada. Os memes de raridade ficam entre 2,2 s e 2,8 s.
+O seed cadastra 35 GIFs tirados da busca "meme" do Tenor (`https://tenor.com/pt-BR/search/meme-gifs`). Os arquivos ficam em `public/memes/tenor/` e a lista, com título, tags, duração e link de origem, em `src/lib/presets/memes.ts`. Cada tag de raridade tem de 4 a 7 GIFs.
+
+O GIF anima no teste e no MP4. O estúdio decodifica os quadros com `ImageDecoder` e escolhe o quadro pelo tempo do meme na tela, então a gravação quadro a quadro mostra a animação certa. O GIF é recortado para preencher o quadro quadrado, sem esticar, e repete em loop se for mais curto que o tempo na tela. Ao subir um GIF no painel, escolha o tipo **GIF**.
+
+A duração na tela segue o áudio do meme, quando ele existe. Sem áudio, usa a duração cadastrada. Os GIFs do seed ficam entre 2,2 s e 3,2 s.
 
 ### Roletas
 
@@ -86,6 +90,10 @@ As quatro roletas prontas estão em `prisma/projetos.json`. Cada uma usa os 12 a
 | Mitologia | Mitologia | Harpa | Sino |
 | Desenho | Desenho | Arcade | Fanfarra |
 | Anime | Anime | Madeira | Impacto |
+
+### Roletas virais
+
+O seed também cria **Ordem Paranormal**, **Stranger Things**, **Séries Virais** e **Memes Virais**: 25 atributos e 365 valores, definidos em `src/lib/presets/virais.ts`. O guia em [docs/roletas-virais.md](docs/roletas-virais.md) diz que meme real subir em cada tag de raridade e que músicas usar. O teste é `npx tsx src/lib/presets/virais.test.ts`.
 
 ## Regras do vídeo
 

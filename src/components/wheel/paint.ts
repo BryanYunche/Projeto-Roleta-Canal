@@ -1,6 +1,7 @@
 import { amostrar, formatPeso, poderMaximo } from "@/lib/roulette/engine";
 import type { CategoriaModel, RoletaModel, Simulation, ThemeId } from "@/lib/roulette/types";
 import { corSobreFundo } from "@/lib/color/shade";
+import { frameAt, isAnimated, sourceSize, type MemeSource } from "@/lib/media/animated";
 import { paintThemeBackdrop, paintThemeFx, paintThemePointer, paintThemeRing, sliceStyle, themeFont } from "@/components/wheel/theme-paint";
 
 export const FRAME_W = 1080;
@@ -20,7 +21,7 @@ export function paintFrame(
   roleta: RoletaModel,
   sim: Simulation,
   time: number,
-  images: Map<string, CanvasImageSource>,
+  images: Map<string, MemeSource>,
 ) {
   const sample = amostrar(sim, time);
   const theme = roleta.tema ?? "ANIME";
@@ -52,7 +53,7 @@ export function paintFrame(
   ctx.restore();
   paintThemeFx(ctx, theme, time, sample.spinSpeed, sample.landedAgo);
   if (sample.meme && sample.memeAlpha > 0) {
-    paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, images);
+    paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, sample.memeElapsed, images);
   }
   paintPower(ctx, sample.power, poderMaximo(roleta.categorias), time);
   paintFooter(ctx, sample.footer);
@@ -219,9 +220,10 @@ function paintMeme(
   titulo: string,
   scale: number,
   alpha: number,
-  images: Map<string, CanvasImageSource>,
+  elapsed: number,
+  images: Map<string, MemeSource>,
 ) {
-  const image = images.get(url);
+  const source = images.get(url);
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.translate(470, 980);
@@ -232,7 +234,15 @@ function paintMeme(
   ctx.save();
   round(ctx, -250, -250, 500, 500, 36);
   ctx.clip();
-  if (image) ctx.drawImage(image, -250, -250, 500, 500);
+  if (source) {
+    // Preenche o quadro de 500×500 sem esticar: GIFs raramente são quadrados.
+    const { width, height } = sourceSize(source);
+    const cover = Math.max(500 / width, 500 / height);
+    const w = width * cover;
+    const h = height * cover;
+    const image = isAnimated(source) ? frameAt(source, elapsed * 1000) : source;
+    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+  }
   ctx.restore();
   ctx.lineWidth = 6;
   ctx.strokeStyle = "#f8f1e4";

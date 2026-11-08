@@ -3,6 +3,8 @@ import path from "node:path";
 import { PrismaClient, TipoMidia, type EstiloSelecao, type EstiloTick, type ModoMusica, type TemaRoleta } from "@prisma/client";
 import { encodeWav } from "../src/lib/audio/wav";
 import { PRESET_ROLETAS, resumoPresets, type RoletaPreset } from "../src/lib/presets/roulettes";
+import { MEMES_ANTIGOS, MEMES_PRESET } from "../src/lib/presets/memes";
+import { CATEGORIAS_VIRAIS, projetosVirais, resumoVirais } from "../src/lib/presets/virais";
 
 const prisma = new PrismaClient();
 
@@ -13,29 +15,27 @@ async function main() {
   await escreverTrilhas();
   await removerDemos();
 
-  const memes = [
-    { titulo: "Gato Triste", arquivoUrl: "/memes/gato-triste.svg", tipoMidia: TipoMidia.IMAGE, tags: ["triste"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
-    { titulo: "Esqueleto Rindo", arquivoUrl: "/memes/esqueleto-rindo.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado"], audioUrl: "/audio/meme-fanfarra.wav", defaultDurationMs: 3500, audioDurationMs: 2200 },
-    { titulo: "Olhos Surpresos", arquivoUrl: "/memes/olhos-surpresos.svg", tipoMidia: TipoMidia.IMAGE, tags: ["surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
-    { titulo: "Suor Ansioso", arquivoUrl: "/memes/suor-ansioso.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ansioso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
-    { titulo: "Rock Eyebrow", arquivoUrl: "/memes/rock-eyebrow.svg", tipoMidia: TipoMidia.IMAGE, tags: ["engraçado", "surpreso"], audioUrl: null, defaultDurationMs: 3500, audioDurationMs: null },
-    { titulo: "Comum", arquivoUrl: "/memes/comum.svg", tipoMidia: TipoMidia.IMAGE, tags: ["comum"], audioUrl: null, defaultDurationMs: 2200, audioDurationMs: null },
-    { titulo: "Incomum", arquivoUrl: "/memes/incomum.svg", tipoMidia: TipoMidia.IMAGE, tags: ["incomum"], audioUrl: null, defaultDurationMs: 2200, audioDurationMs: null },
-    { titulo: "Lendário", arquivoUrl: "/memes/lendario.svg", tipoMidia: TipoMidia.IMAGE, tags: ["lendario"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
-    { titulo: "Mítico", arquivoUrl: "/memes/mitico.svg", tipoMidia: TipoMidia.IMAGE, tags: ["mitico"], audioUrl: null, defaultDurationMs: 2800, audioDurationMs: null },
-    { titulo: "Aura", arquivoUrl: "/memes/aura.svg", tipoMidia: TipoMidia.IMAGE, tags: ["aura"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
-    { titulo: "Ego", arquivoUrl: "/memes/ego.svg", tipoMidia: TipoMidia.IMAGE, tags: ["ego"], audioUrl: null, defaultDurationMs: 2600, audioDurationMs: null },
-  ];
-
-  for (const meme of memes) {
-    await upsertMeme(meme);
+  await prisma.memeAsset.deleteMany({ where: { titulo: { in: MEMES_ANTIGOS } } });
+  for (const meme of MEMES_PRESET) {
+    await upsertMeme({
+      titulo: meme.titulo,
+      arquivoUrl: meme.arquivo,
+      tipoMidia: TipoMidia.GIF,
+      tags: meme.tags,
+      audioUrl: null,
+      defaultDurationMs: meme.duracaoMs,
+      audioDurationMs: null,
+    });
   }
 
-  for (const preset of PRESET_ROLETAS) {
+  for (const preset of [...PRESET_ROLETAS, ...CATEGORIAS_VIRAIS]) {
     await upsertCategoria(preset);
   }
   await prisma.roletaConfig.deleteMany({ where: { nomeProjeto: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } });
-  const projetos = JSON.parse(await readFile(path.join(process.cwd(), "prisma", "projetos.json"), "utf8")) as ProjetoSalvo[];
+  const projetos = [
+    ...(JSON.parse(await readFile(path.join(process.cwd(), "prisma", "projetos.json"), "utf8")) as ProjetoSalvo[]),
+    ...(projetosVirais() as ProjetoSalvo[]),
+  ];
   await garantirProjetos(projetos);
 
   const resumo = resumoPresets();
@@ -44,9 +44,13 @@ async function main() {
   const atributos = await prisma.itemAtributo.count({
     where: { categoria: { titulo: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } },
   });
-  console.log(`Catálogo: ${resumo.roletas} atributos / ${resumo.atributos} valores. Projetos: ${salvos}. Itens: ${atributos}.`);
-  if (noBanco !== 0 || atributos !== 720 || salvos !== projetos.length) {
-    throw new Error(`Seed incompleto: esperado 0 roletas de categoria, ${projetos.length} projetos e 720 itens; veio ${noBanco}, ${salvos} e ${atributos}.`);
+  const virais = resumoVirais();
+  const itensVirais = await prisma.itemAtributo.count({
+    where: { categoria: { titulo: { in: CATEGORIAS_VIRAIS.map((categoria) => categoria.nome) } } },
+  });
+  console.log(`Catálogo: ${resumo.roletas} atributos / ${resumo.atributos} valores. Virais: ${virais.atributos} atributos / ${itensVirais} valores. Projetos: ${salvos}. Itens: ${atributos}.`);
+  if (noBanco !== 0 || atributos !== 720 || itensVirais !== virais.valores || salvos !== projetos.length) {
+    throw new Error(`Seed incompleto: esperado 0 roletas de categoria, ${projetos.length} projetos, 720 itens e ${virais.valores} virais; veio ${noBanco}, ${salvos}, ${atributos} e ${itensVirais}.`);
   }
 }
 
@@ -181,7 +185,7 @@ async function upsertMeme(meme: {
   }
 }
 
-async function upsertCategoria(preset: RoletaPreset) {
+async function upsertCategoria(preset: Pick<RoletaPreset, "nome" | "icone" | "corDestaque" | "itens">) {
   const categorias = await prisma.categoriaAtributo.findMany({
     where: { titulo: preset.nome },
     orderBy: { createdAt: "asc" },

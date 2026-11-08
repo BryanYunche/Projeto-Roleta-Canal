@@ -6,6 +6,7 @@ import { simular } from "@/lib/roulette/engine";
 import type { FaixaModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
 import { FRAME_H, FRAME_W, paintFrame } from "@/components/wheel/paint";
 import { FONT_OPTIONS } from "@/lib/fonts";
+import { decodeAnimated, isAnimated, type MemeSource } from "@/lib/media/animated";
 
 let sharedAudio: AudioContext | null = null;
 
@@ -28,7 +29,7 @@ type Props = {
 
 export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play", autoPlay = false, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const imagesRef = useRef<Map<string, CanvasImageSource>>(new Map());
+  const imagesRef = useRef<Map<string, MemeSource>>(new Map());
   const skipRef = useRef(0);
   const clockRef = useRef(0);
   const managerRef = useRef<AudioManager | null>(null);
@@ -53,7 +54,15 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
     };
     const boot = async () => {
       await Promise.all(FONT_OPTIONS.map((font) => document.fonts.load(font.load)));
-      imagesRef.current = await loadImages(memes);
+      liberar(imagesRef.current);
+      // Só os memes sorteados: decodificar todos os GIFs do catálogo pesaria na memória.
+      const usados = [...new Map(sim.hits.flatMap((hit) => (hit.meme ? [[hit.meme.arquivoUrl, hit.meme] as const] : []))).values()];
+      const carregadas = await loadImages(usados);
+      if (cancel) {
+        liberar(carregadas);
+        return;
+      }
+      imagesRef.current = carregadas;
       if (cancel) return;
       draw(0);
       if (mode === "record") {
@@ -133,8 +142,15 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
   );
 }
 
+function liberar(map: Map<string, MemeSource>) {
+  for (const source of map.values()) {
+    if (isAnimated(source)) source.frames.forEach((frame) => frame.close());
+  }
+  map.clear();
+}
+
 async function loadImages(memes: MemeModel[]) {
-  const map = new Map<string, CanvasImageSource>();
+  const map = new Map<string, MemeSource>();
   await Promise.all(
     memes.map(async (meme) => {
       if (meme.tipoMidia === "VIDEO") {
@@ -148,6 +164,17 @@ async function loadImages(memes: MemeModel[]) {
         });
         map.set(meme.arquivoUrl, video);
         return;
+      }
+      if (meme.tipoMidia === "GIF") {
+        try {
+          const anim = await decodeAnimated(meme.arquivoUrl);
+          if (anim) {
+            map.set(meme.arquivoUrl, anim);
+            return;
+          }
+        } catch {
+          /* sem ImageDecoder ou GIF inválido: cai no <img>, que anima só no teste ao vivo */
+        }
       }
       const image = new Image();
       image.src = meme.arquivoUrl;
