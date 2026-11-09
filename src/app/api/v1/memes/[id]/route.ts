@@ -1,6 +1,6 @@
-import { fail, json, options, readJson } from "@/server/http";
+import { fail, json, options } from "@/server/http";
 import { deleteMeme, memeJson, updateMeme } from "@/server/catalog";
-import { memeInput } from "@/server/schemas";
+import { parseMemeRequest } from "@/server/memeUpload";
 
 export const runtime = "nodejs";
 export function OPTIONS() { return options(); }
@@ -9,8 +9,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
-  const parsed = memeInput.safeParse(await readJson(request));
-  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Payload inválido.");
+  const parsed = await parseMemeRequest(request);
+  if (!parsed.ok) return fail(parsed.error);
   try {
     const meme = await updateMeme(id, parsed.data);
     return json({ meme: memeJson(meme) });

@@ -22,9 +22,9 @@ async function main() {
       arquivoUrl: meme.arquivo,
       tipoMidia: TipoMidia.GIF,
       tags: meme.tags,
-      audioUrl: null,
+      audioUrl: meme.audio ?? null,
       defaultDurationMs: meme.duracaoMs,
-      audioDurationMs: null,
+      audioDurationMs: meme.audioMs ?? null,
     });
   }
 
@@ -156,29 +156,28 @@ async function upsertMeme(meme: {
   defaultDurationMs: number;
   audioDurationMs: number | null;
 }) {
+  // O seed só cria o que falta: um meme já salvo pode ter sido editado no estúdio,
+  // então ele não é sobrescrito. A única exceção é dar o áudio do catálogo a um meme que ainda não tem som.
   const existing = await prisma.memeAsset.findFirst({ where: { titulo: meme.titulo }, orderBy: { createdAt: "asc" } });
-  const row = existing
-    ? await prisma.memeAsset.update({
+  if (existing) {
+    if (!existing.audioUrl && meme.audioUrl) {
+      await prisma.memeAsset.update({
         where: { id: existing.id },
-        data: {
-          arquivoUrl: meme.arquivoUrl,
-          tipoMidia: meme.tipoMidia,
-          audioUrl: meme.audioUrl,
-          defaultDurationMs: meme.defaultDurationMs,
-          audioDurationMs: meme.audioDurationMs,
-        },
-      })
-    : await prisma.memeAsset.create({
-        data: {
-          titulo: meme.titulo,
-          arquivoUrl: meme.arquivoUrl,
-          tipoMidia: meme.tipoMidia,
-          audioUrl: meme.audioUrl,
-          defaultDurationMs: meme.defaultDurationMs,
-          audioDurationMs: meme.audioDurationMs,
-        },
+        data: { audioUrl: meme.audioUrl, audioDurationMs: meme.audioDurationMs },
       });
-  await prisma.memeTag.deleteMany({ where: { memeId: row.id } });
+    }
+    return;
+  }
+  const row = await prisma.memeAsset.create({
+    data: {
+      titulo: meme.titulo,
+      arquivoUrl: meme.arquivoUrl,
+      tipoMidia: meme.tipoMidia,
+      audioUrl: meme.audioUrl,
+      defaultDurationMs: meme.defaultDurationMs,
+      audioDurationMs: meme.audioDurationMs,
+    },
+  });
   for (const nome of meme.tags) {
     const tag = await prisma.tag.upsert({ where: { nome }, update: {}, create: { nome } });
     await prisma.memeTag.create({ data: { memeId: row.id, tagId: tag.id } });

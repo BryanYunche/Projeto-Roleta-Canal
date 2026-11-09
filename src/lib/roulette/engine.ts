@@ -61,9 +61,11 @@ export function tagAtiva(item: { memeTag: string | null }, memes: MemeModel[]) {
   return memes.some((meme) => meme.tags.includes(item.memeTag!));
 }
 
+/** O meme fica na tela pela duração dele; um áudio mais longo estica esse tempo, um mais curto não encurta. */
 export function duracaoMemeSegundos(meme: MemeModel) {
-  if (meme.audioUrl && meme.audioDurationMs && meme.audioDurationMs > 0) return meme.audioDurationMs / 1000;
-  return Math.max(0.2, (meme.defaultDurationMs || 3500) / 1000);
+  const base = Math.max(0.2, (meme.defaultDurationMs || 3500) / 1000);
+  if (meme.audioUrl && meme.audioDurationMs && meme.audioDurationMs > 0) return Math.max(base, meme.audioDurationMs / 1000);
+  return base;
 }
 
 export function estimarDuracao(roleta: RoletaModel, memes: MemeModel[]): DuracaoEstimada {

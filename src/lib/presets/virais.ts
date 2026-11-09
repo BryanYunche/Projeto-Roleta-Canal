@@ -26,6 +26,8 @@ export type RoletaViral = {
   estiloTick: "MADEIRA" | "SINO" | "DIGITAL" | "ARCADE" | "CRISTAL" | "TAMBOR" | "MOEDA" | "HARPA" | "GOTA";
   estiloSelecao: "IMPACTO" | "FANFARRA" | "CRISTAL" | "HARPA" | "CORO" | "MOEDA" | "SINO" | "VITORIA";
   atributos: AtributoViral[];
+  /** Atributos de outra roleta reaproveitados no fim desta, pelo título completo. */
+  extras?: string[];
 };
 
 export type CategoriaViral = {
@@ -93,6 +95,203 @@ export const ROLETAS_VIRAIS: RoletaViral[] = [
         icone: "💀",
         cor: "#1f2937",
         itens: ["Morre no 1º Ep", "Corre e Tropeça", "Perde a Sanidade", "Vira Cultista", "Traumatizado", "Possuído", "Some na Névoa", "Sobrevive Ferido", "Salva o Time", "Vira Veterano", "Desconjura o Mal", "Fecha a Fenda", "Lidera a Ordem", "Transcende", "Vira Entidade"],
+      },
+    ],
+  },
+  {
+    nome: "O Segredo na Floresta",
+    prefixo: "Floresta",
+    tema: "RPG",
+    fonte: "Oswald",
+    corFundoVideo: "#050a06",
+    corLetraGlobal: "#ecfdf5",
+    estiloTick: "MADEIRA",
+    estiloSelecao: "IMPACTO",
+    atributos: [
+      {
+        titulo: "Agente",
+        icone: "🌲",
+        cor: "#166534",
+        itens: ["Cesar Oliveira", "Cristopher Cohen", "Thiago Fritz", "Joui Jouki", "Liz Webber", "Arthur Cervero"],
+      },
+      {
+        titulo: "Local",
+        icone: "🏕️",
+        cor: "#14532d",
+        itens: ["Estrada de Terra", "Carro Quebrado", "Trilha Escura", "Acampamento", "Posto Abandonado", "Cabana na Mata", "Rio Gelado", "Caverna", "Torre de Vigia", "Clareira", "Igreja Velha", "Porão Trancado", "Altar de Pedra", "Coração da Mata", "Outro Lado"],
+      },
+    ],
+    extras: ["Ordem · Origem", "Ordem · Elemento", "Ordem · NEX", "Ordem · Ritual", "Ordem · Destino"],
+  },
+  {
+    nome: "Calamidade",
+    prefixo: "Calamidade",
+    tema: "RPG",
+    fonte: "Oswald",
+    corFundoVideo: "#0b0604",
+    corLetraGlobal: "#fff7ed",
+    estiloTick: "TAMBOR",
+    estiloSelecao: "IMPACTO",
+    atributos: [
+      {
+        titulo: "Personagem",
+        icone: "☢️",
+        cor: "#9a3412",
+        itens: ["Theodore Bagwell", "Artemis", "Boris Lukic", "Damir Lukic", "Gal", "Balu", "Carina Leone", "Rubens Naluti", "Joui Jouki", "Dante", "Arthur Cervero", "Sr. Veríssimo", "Kian"],
+      },
+      {
+        titulo: "Lado",
+        icone: "⚖️",
+        cor: "#7c2d12",
+        itens: ["Civil Perdido", "Sobrevivente", "Ordo Realitas", "Abutres", "Lado do Kian"],
+      },
+    ],
+    extras: ["Ordem · Trilha", "Ordem · Elemento", "Ordem · Arma", "Ordem · Ritual", "Ordem · Destino"],
+  },
+  {
+    nome: "O Segredo na Ilha",
+    prefixo: "Ilha",
+    tema: "MITOLOGIA",
+    fonte: "Alegreya",
+    corFundoVideo: "#04090c",
+    corLetraGlobal: "#ecfeff",
+    estiloTick: "GOTA",
+    estiloSelecao: "SINO",
+    atributos: [
+      {
+        titulo: "Personagem",
+        icone: "🏝️",
+        cor: "#0e7490",
+        itens: ["Barnabé", "Lívia Lima", "Bartô Castello", "Návia Eiland", "Constantino", "Wanderley", "Bárbara Lima", "Milo Castello", "Olivier Florence", "Amelie Florence"],
+      },
+      {
+        titulo: "Local",
+        icone: "⚓",
+        cor: "#155e75",
+        itens: ["Cais do Porto", "Barco de Pesca", "Praia Deserta", "Vilarejo Tipora", "Casa Castello", "Jardim da Mansão", "Mansão Moretti", "Mata da Ilha", "Gruta na Encosta", "Fundo do Mar"],
+      },
+    ],
+    extras: ["Ordem · Origem", "Ordem · Elemento", "Ordem · Ritual", "Ordem · Destino"],
+  },
+  {
+    nome: "Sinais do Outro Lado",
+    prefixo: "Sinais",
+    tema: "Y2K",
+    fonte: "Bebas Neue",
+    corFundoVideo: "#06040a",
+    corLetraGlobal: "#f5f3ff",
+    estiloTick: "DIGITAL",
+    estiloSelecao: "CORO",
+    atributos: [
+      {
+        titulo: "Personagem",
+        icone: "📻",
+        cor: "#5b21b6",
+        itens: ["Jerson da Silva", "Eriberto Viamão", "Chizue Akechi", "Naomi Akechi", "Calisto Besatt", "Alberta Benza", "Adágio Benza", "Guizo", "Chico", "Alexandre", "Lírio Tellini", "Dara", "Morato Vertaler", "Seu Doppelganger"],
+      },
+      {
+        titulo: "Sinal",
+        icone: "📡",
+        cor: "#4c1d95",
+        itens: ["Rádio Chiando", "Luz Piscando", "Sussurro", "Pegadas", "Cheiro de Sangue", "Sombra na Janela", "Ligação Muda", "Foto Borrada", "Espelho Trincado", "Sigilo na Parede", "Voz Conhecida", "Sonho Repetido", "Relógio Parado", "Reflexo Sorrindo", "Fenda Aberta"],
+      },
+    ],
+    extras: ["Ordem · Elemento", "Ordem · NEX", "Ordem · Ritual", "Ordem · Destino"],
+  },
+  {
+    nome: "Hexatombe",
+    prefixo: "Hexatombe",
+    tema: "ANIME",
+    fonte: "Orbitron",
+    corFundoVideo: "#070307",
+    corLetraGlobal: "#fdf2f8",
+    estiloTick: "CRISTAL",
+    estiloSelecao: "VITORIA",
+    atributos: [
+      {
+        titulo: "Alma",
+        icone: "👻",
+        cor: "#9d174d",
+        itens: ["Remi", "Juan", "Lena Viegas", "Jasper", "Maria Helena", "Tuco Belez"],
+      },
+      {
+        titulo: "Corpo",
+        icone: "🫀",
+        cor: "#831843",
+        itens: ["Jonas Aguiar", "Kemi", "Park Jae-Yoon", "Dalmo Magno", "Labirinto"],
+      },
+      {
+        titulo: "Codinome",
+        icone: "🎭",
+        cor: "#be185d",
+        itens: ["???", "Mutilador", "Fantasma", "X", "Colosso"],
+      },
+      {
+        titulo: "Equipe",
+        icone: "🛡️",
+        cor: "#500724",
+        itens: ["Pássaros", "Couraças", "Mascarados"],
+      },
+    ],
+    extras: ["Ordem · Elemento", "Ordem · Arma", "Ordem · Destino"],
+  },
+  {
+    nome: "A Roda do Tempo",
+    prefixo: "Roda",
+    tema: "MITOLOGIA",
+    fonte: "Cinzel",
+    corFundoVideo: "#0d0a06",
+    corLetraGlobal: "#fef3c7",
+    estiloTick: "HARPA",
+    estiloSelecao: "CORO",
+    atributos: [
+      {
+        titulo: "Personagem",
+        icone: "🐉",
+        cor: "#b45309",
+        itens: ["Aldeão", "Thom Merrilin", "Loial", "Min Farshaw", "Siuan Sanche", "Elayne", "Aviendha", "Lan Mandragoran", "Perrin Aybara", "Mat Cauthon", "Nynaeve", "Egwene", "Moiraine", "Lews Therin", "Rand al'Thor"],
+      },
+      {
+        titulo: "Nação",
+        icone: "🗺️",
+        cor: "#92400e",
+        itens: ["Dois Rios", "Murandy", "Altara", "Ghealdan", "Amadícia", "Tarabon", "Illian", "Tear", "Cairhien", "Andor", "Arad Doman", "Saldaea", "Shienar", "Deserto Aiel", "Seanchan"],
+      },
+      {
+        titulo: "Ajah",
+        icone: "💍",
+        cor: "#7c3aed",
+        itens: ["Marrom", "Cinza", "Branca", "Amarela", "Verde", "Azul", "Vermelha", "Negra"],
+      },
+      {
+        titulo: "Papel",
+        icone: "⚔️",
+        cor: "#a16207",
+        itens: ["Menestrel", "Ferreiro", "Mercador", "Manto-Branco", "Caçador Chifre", "Guardião", "Sul'dam", "Damane", "Sábia Aiel", "Lobo-Irmão", "Sonhadora", "Asha'man", "Aes Sedai", "Trono de Amyrlin", "Dragão Renascido"],
+      },
+      {
+        titulo: "Poder",
+        icone: "✨",
+        cor: "#ca8a04",
+        itens: ["Nenhum", "Ouvir o Vento", "Sentir o Poder", "Cura", "Ver Auras", "Falar com Lobos", "Sorte de Mat", "Compulsão", "Viajar", "Tel'aran'rhiod", "Previsão", "Ta'veren", "Saidar", "Saidin", "Balefire"],
+      },
+      {
+        titulo: "Artefato",
+        icone: "🗡️",
+        cor: "#78350f",
+        itens: ["Cajado", "Lança Aiel", "Arco Dois Rios", "Machado", "Ter'angreal", "A'dam", "Adaga Shadar", "Espada da Garça", "Mah'alleinir", "Ashandarei", "Bandeira Dragão", "Selo da Prisão", "Chifre de Valere", "Callandor", "Choedan Kal"],
+      },
+      {
+        titulo: "Inimigo",
+        icone: "👁️",
+        cor: "#450a0a",
+        itens: ["Amigo das Trevas", "Trolloc", "Draghkar", "Myrddraal", "Mashadar", "Gholam", "Padan Fain", "Asmodean", "Moghedien", "Graendal", "Sammael", "Lanfear", "Demandred", "Ishamael", "O Tenebroso"],
+      },
+      {
+        titulo: "Destino",
+        icone: "☸️",
+        cor: "#57534e",
+        itens: ["Fica no Vilarejo", "Amansado", "Vira Damane", "Enlouquece", "Vira Mantos", "Vira Guardião", "Vira Lenda", "Herói do Chifre", "Rei de Illian", "Vira Amyrlin", "Renasce na Roda", "Quebra o Mundo", "Tarmon Gai'don", "Sela o Tenebroso", "Gira a Roda"],
       },
     ],
   },
@@ -292,7 +491,7 @@ export function projetosVirais() {
     gapTickSegundos: 0.055,
     estiloSelecao: roleta.estiloSelecao,
     volumeSelecao: 0.7,
-    categorias: roleta.atributos.map((atributo) => `${roleta.prefixo} · ${atributo.titulo}`),
+    categorias: [...roleta.atributos.map((atributo) => `${roleta.prefixo} · ${atributo.titulo}`), ...(roleta.extras ?? [])],
   }));
 }
 

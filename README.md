@@ -46,11 +46,15 @@ A maior chance de um valor fica em 50%. A menor fica em 0,01%. O gráfico ao lad
 
 Um meme é uma imagem, GIF ou vídeo com uma ou mais tags. Quando o valor sorteado tem a mesma tag, o vídeo sorteia um meme dessa tag. As tags de raridade são `comum`, `incomum`, `lendario`, `mitico`, `aura` e `ego`. As de reação são `engraçado`, `triste`, `surpreso` e `ansioso`.
 
-O seed cadastra 35 GIFs tirados da busca "meme" do Tenor (`https://tenor.com/pt-BR/search/meme-gifs`). Os arquivos ficam em `public/memes/tenor/` e a lista, com título, tags, duração e link de origem, em `src/lib/presets/memes.ts`. Cada tag de raridade tem de 4 a 7 GIFs.
+O seed cadastra 129 GIFs tirados das buscas de meme do Tenor (`https://tenor.com/pt-BR/search/meme-gifs` e buscas parecidas, como meme brasileiro, gato, cachorro, vergonha, susto, aura e sigma). Os arquivos ficam em `public/memes/tenor/` e a lista, com título, tags, duração e link de origem, em `src/lib/presets/memes.ts`. Cada tag de raridade tem de 13 a 27 GIFs.
 
-O GIF anima no teste e no MP4. O estúdio decodifica os quadros com `ImageDecoder` e escolhe o quadro pelo tempo do meme na tela, então a gravação quadro a quadro mostra a animação certa. O GIF é recortado para preencher o quadro quadrado, sem esticar, e repete em loop se for mais curto que o tempo na tela. Ao subir um GIF no painel, escolha o tipo **GIF**.
+O GIF anima no teste e no MP4. O estúdio decodifica os quadros com `ImageDecoder` e escolhe o quadro pelo tempo do meme na tela, então a gravação quadro a quadro mostra a animação certa. O meme aparece sem título e sem borda. O GIF é recortado para preencher o quadro quadrado, sem esticar, e repete em loop se for mais curto que o tempo na tela. Ao subir um GIF no painel, escolha o tipo **GIF**.
 
-A duração na tela segue o áudio do meme, quando ele existe. Sem áudio, usa a duração cadastrada. Os GIFs do seed ficam entre 2,2 s e 3,2 s.
+Cada meme do seed tem um efeito sonoro curto, de até 3 s, que toca no teste e entra na mixagem do MP4. São 100 sons do [MyInstants](https://www.myinstants.com) (vine boom, risada do El Risitas, violino triste, "Ai que burro", "É tetra" e outros), cortados, com fade-out e volume normalizado, em `public/memes/audio/`. Alguns memes dividem o mesmo som. São sons enviados por usuários e muitos são trechos de obras com direitos: use com o mesmo cuidado das músicas.
+
+O meme fica na tela pela duração cadastrada. Um áudio mais longo estica esse tempo, e um mais curto não encurta. Os GIFs do seed ficam entre 2,2 s e 3,2 s.
+
+Para mudar um meme salvo, clique em **Editar** no card, na aba **Memes**. Dá para trocar título, tags, duração, tipo, a mídia e o áudio (ou remover o áudio). Rodar o seed de novo não desfaz essas edições: ele só cria os memes que faltam e põe o som do catálogo em memes que ainda estão sem áudio. Um meme do catálogo que você excluiu volta se o seed rodar de novo, a menos que você o tire de `memes.ts`.
 
 ### Roletas
 
@@ -93,7 +97,7 @@ As quatro roletas prontas estão em `prisma/projetos.json`. Cada uma usa os 12 a
 
 ### Roletas virais
 
-O seed também cria **Ordem Paranormal**, **Stranger Things**, **Séries Virais** e **Memes Virais**: 25 atributos e 365 valores, definidos em `src/lib/presets/virais.ts`. O guia em [docs/roletas-virais.md](docs/roletas-virais.md) diz que meme real subir em cada tag de raridade e que músicas usar. O teste é `npx tsx src/lib/presets/virais.test.ts`.
+O seed também cria dez roletas temáticas: **Ordem Paranormal**, as temporadas **O Segredo na Floresta**, **Calamidade**, **O Segredo na Ilha**, **Sinais do Outro Lado** e **Hexatombe**, **A Roda do Tempo**, **Stranger Things**, **Séries Virais** e **Memes Virais**. São 45 atributos e 585 valores, definidos em `src/lib/presets/virais.ts`. O guia em [docs/roletas-virais.md](docs/roletas-virais.md) diz que meme real subir em cada tag de raridade e que músicas usar. O teste é `npx tsx src/lib/presets/virais.test.ts`.
 
 ## Regras do vídeo
 

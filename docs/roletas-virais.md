@@ -1,6 +1,6 @@
 # Roletas virais
 
-O seed cria quatro roletas prontas, além das quatro do catálogo base. Os atributos estão em `src/lib/presets/virais.ts`. Para editar um valor, mude a lista ali e rode `npx tsx prisma/seed.ts` de novo.
+O seed cria dez roletas temáticas, além das quatro do catálogo base. Os atributos estão em `src/lib/presets/virais.ts`. Para editar um valor, mude a lista ali e rode `npx tsx prisma/seed.ts` de novo.
 
 | Roleta | Tema | Fonte | Atributos |
 | --- | --- | --- | --- |
@@ -8,12 +8,20 @@ O seed cria quatro roletas prontas, além das quatro do catálogo base. Os atrib
 | Stranger Things | Anos 2000 | Alegreya | Personagem, Poder, Monstro, Local, Destino |
 | Séries Virais | Anime | Montserrat | Personagem, Universo, Habilidade, Item, Frase, Destino |
 | Memes Virais | Desenho | Titan One | Seu Meme, Aura, Brainrot, Personalidade, Música Tema, Destino |
+| O Segredo na Floresta | RPG | Oswald | Agente, Local + Origem, Elemento, NEX, Ritual e Destino da Ordem |
+| Calamidade | RPG | Oswald | Personagem, Lado + Trilha, Elemento, Arma, Ritual e Destino da Ordem |
+| O Segredo na Ilha | Mitologia | Alegreya | Personagem, Local + Origem, Elemento, Ritual e Destino da Ordem |
+| Sinais do Outro Lado | Anos 2000 | Bebas Neue | Personagem, Sinal + Elemento, NEX, Ritual e Destino da Ordem |
+| Hexatombe | Anime | Orbitron | Alma, Corpo, Codinome, Equipe + Elemento, Arma e Destino da Ordem |
+| A Roda do Tempo | Mitologia | Cinzel | Personagem, Nação, Ajah, Papel, Poder, Artefato, Inimigo, Destino |
+
+As temporadas da Ordem reaproveitam atributos da roleta **Ordem Paranormal** (campo `extras` em `virais.ts`), então mudar **Ordem · Ritual** muda todas elas. Os personagens de cada temporada vêm da wiki de fãs da Ordem. Os locais e sinais são temáticos, sem pretensão de ser canônicos.
 
 Cada lista vai do valor mais comum ao mais raro. Com 15 valores, o peso segue a escada de sempre, de 2 a 1000. Listas mais curtas, como **Ordem · Elemento** (6 valores) e **Memes · Brainrot** (14), espalham os pesos pela escada: o primeiro valor continua com peso 2 e o último com 1000, que dispara a tag `ego`.
 
 ## Memes reais: o que subir em cada tag
 
-O seed já traz 35 GIFs do Tenor com as tags de raridade (veja `src/lib/presets/memes.ts`). Para pôr os memes da tabela abaixo, baixe o GIF ou MP4 e suba na aba **Memes** com a tag de raridade. Quando há mais de um meme na mesma tag, o vídeo sorteia um.
+O seed já traz 129 GIFs do Tenor, cada um com tag de raridade e um efeito sonoro (veja `src/lib/presets/memes.ts`). Para pôr os memes da tabela abaixo, baixe o GIF ou MP4 e suba na aba **Memes** com a tag de raridade. Quando há mais de um meme na mesma tag, o vídeo sorteia um.
 
 | Tag | Quando aparece | Memes que combinam |
 | --- | --- | --- |
@@ -26,7 +34,7 @@ O seed já traz 35 GIFs do Tenor com as tags de raridade (veja `src/lib/presets/
 
 Para a Ordem Paranormal, cortes da própria série funcionam bem: a risada do Dante, um susto de jumpscare em `mitico` e uma cena do Sr. Veríssimo em `ego`. Em Stranger Things, o Eddie, a Max flutuando ao som de "Running Up That Hill" e o Onze com o nariz sangrando dão bons `aura` e `ego`.
 
-Mantenha cada meme entre 2 e 3 segundos. Se ele tiver áudio, a duração na tela passa a seguir o áudio.
+Mantenha cada meme entre 2 e 3 segundos. Um áudio mais longo que a duração cadastrada estica o tempo do meme na tela. Para trocar o som de um meme, use **Editar** no card da aba **Memes**.
 
 ## Música de fundo
 

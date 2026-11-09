@@ -53,7 +53,7 @@ export function paintFrame(
   ctx.restore();
   paintThemeFx(ctx, theme, time, sample.spinSpeed, sample.landedAgo);
   if (sample.meme && sample.memeAlpha > 0) {
-    paintMeme(ctx, sample.meme.arquivoUrl, sample.meme.titulo, sample.memeScale, sample.memeAlpha, sample.memeElapsed, images);
+    paintMeme(ctx, sample.meme.arquivoUrl, sample.memeScale, sample.memeAlpha, sample.memeElapsed, images);
   }
   paintPower(ctx, sample.power, poderMaximo(roleta.categorias), time);
   paintFooter(ctx, sample.footer);
@@ -217,7 +217,6 @@ function sampleWinner(categoria: CategoriaModel, rotation: number) {
 function paintMeme(
   ctx: CanvasRenderingContext2D,
   url: string,
-  titulo: string,
   scale: number,
   alpha: number,
   elapsed: number,
@@ -228,11 +227,10 @@ function paintMeme(
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.translate(470, 980);
   ctx.scale(scale, scale);
+  // Só a mídia, com cantos arredondados: sem borda e sem o título do meme.
   round(ctx, -250, -250, 500, 500, 36);
   ctx.fillStyle = "#0c0b0a";
   ctx.fill();
-  ctx.save();
-  round(ctx, -250, -250, 500, 500, 36);
   ctx.clip();
   if (source) {
     // Preenche o quadro de 500×500 sem esticar: GIFs raramente são quadrados.
@@ -243,14 +241,6 @@ function paintMeme(
     const image = isAnimated(source) ? frameAt(source, elapsed * 1000) : source;
     ctx.drawImage(image, -w / 2, -h / 2, w, h);
   }
-  ctx.restore();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = "#f8f1e4";
-  ctx.stroke();
-  ctx.font = "700 28px Inter";
-  ctx.fillStyle = "#fff8ee";
-  ctx.textAlign = "center";
-  ctx.fillText(titulo, 0, 300);
   ctx.restore();
 }
 

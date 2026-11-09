@@ -36,5 +36,5 @@ for (const projeto of projetosVirais()) {
   for (const titulo of projeto.categorias) assert.ok(nomes.has(titulo), `${projeto.nome} usa ${titulo}, que não existe`);
 }
 
-assert.equal(ROLETAS_VIRAIS.length, 4);
+assert.equal(ROLETAS_VIRAIS.length, 10);
 console.log("virais ok", resumoVirais());

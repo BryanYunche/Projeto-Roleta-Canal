@@ -29,7 +29,8 @@ const semAudio: MemeModel = {
   defaultDurationMs: 3500,
   audioDurationMs: null,
 };
-assert.equal(duracaoMemeSegundos(comAudio), 2.2);
+assert.equal(duracaoMemeSegundos(comAudio), 3.5, "áudio curto não encurta o meme");
+assert.equal(duracaoMemeSegundos({ ...comAudio, audioDurationMs: 5000 }), 5, "áudio longo estica o meme");
 assert.equal(duracaoMemeSegundos(semAudio), 3.5);
 
 const faixas: FaixaModel[] = [
