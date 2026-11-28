@@ -65,7 +65,22 @@ export type RoletaModel = {
   gapTickSegundos: number;
   estiloSelecao: EstiloSelecao;
   volumeSelecao: number;
+  /** Cena final com uma imagem (ex.: gerada por IA) depois da ficha. */
+  revelacaoAtiva: boolean;
+  tituloRevelacao: string;
+  promptRevelacao: string | null;
+  tempoRevelacaoSegundos: number;
   categorias: CategoriaModel[];
+};
+
+/** Escolhas de um take: resultados fixados à mão e a imagem da revelação. */
+export type OpcoesTake = {
+  /** categoriaId -> itemId que a roleta deve sortear. */
+  forcados?: Record<string, string>;
+  /** categoriaId -> memeId mostrado depois daquela roleta. */
+  memesForcados?: Record<string, string>;
+  /** Imagem da cena final; só aparece se a roleta tiver a revelação ativa. */
+  imagemFinalUrl?: string | null;
 };
 
 export type DuracaoEstimada = {
@@ -91,7 +106,8 @@ export type Phase =
   | { kind: "spin"; index: number; t0: number; t1: number; fromRot: number; toRot: number }
   | { kind: "meme"; index: number; t0: number; t1: number; memeId: string }
   | { kind: "hold"; index: number; t0: number; t1: number }
-  | { kind: "finale"; t0: number; t1: number };
+  | { kind: "finale"; t0: number; t1: number }
+  | { kind: "revelacao"; t0: number; t1: number };
 
 export type Simulation = {
   seed: number;
@@ -103,6 +119,7 @@ export type Simulation = {
   phases: Phase[];
   ticks: number[];
   faixa: FaixaModel | null;
+  revelacao: { url: string; titulo: string } | null;
 };
 
 export type SliceGeom = {
@@ -135,4 +152,10 @@ export type Sample =
       scene: "finale";
       power: number;
       footer: string | null;
+    }
+  | {
+      scene: "revelacao";
+      /** 0..1 dentro da cena. */
+      progress: number;
+      elapsed: number;
     };

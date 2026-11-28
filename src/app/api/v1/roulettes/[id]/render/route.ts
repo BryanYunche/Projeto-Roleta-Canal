@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fail, json, options, readJson } from "@/server/http";
-import { fichaJson, getRoleta, listFaixas, listMemes } from "@/server/catalog";
+import { fichaJson, getRoleta, listFaixas, listMemes, opcoesDoTake } from "@/server/catalog";
 import { renderInput } from "@/server/schemas";
+import { codificarPares } from "@/lib/roulette/take";
+import type { OpcoesTake } from "@/lib/roulette/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,15 +20,17 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!roleta) return fail("Roleta não encontrada.", 404);
   const [memes, faixas] = await Promise.all([listMemes(), listFaixas()]);
   const seed = parsed.data.seed ?? Math.floor(Math.random() * 1_000_000_000);
+  const opcoes = opcoesDoTake(parsed.data);
+  const extras = argsDoTake(opcoes);
   let ficha;
   try {
-    ficha = fichaJson(roleta, memes, seed, faixas);
+    ficha = fichaJson(roleta, memes, seed, faixas, opcoes);
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Falha ao preparar a roleta.");
   }
 
   const origin = new URL(request.url).origin;
-  const filename = `${slug(roleta.nomeProjeto)}-${seed}.mp4`;
+  const filename = `${slug(roleta.nomeProjeto)}-${seed}${extras.length ? `-${Date.now().toString(36)}` : ""}.mp4`;
   const arquivo = path.join(process.cwd(), "output", "videos", filename);
   const payload = {
     arquivo,
@@ -37,7 +41,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const stream = (request.headers.get("accept") ?? "").includes("application/x-ndjson");
   if (!stream) {
     try {
-      const reported = await runRenderer(origin, id, seed, parsed.data.fps, arquivo);
+      const reported = await runRenderer(origin, id, seed, parsed.data.fps, arquivo, extras);
       return json({ ...payload, arquivo: reported?.arquivo ?? arquivo, frames: reported?.frames ?? null });
     } catch (error) {
       return fail(error instanceof Error ? error.message : "Falha na renderização.", 500);
@@ -49,7 +53,7 @@ export async function POST(request: Request, ctx: Ctx) {
     start(controller) {
       const send = (event: unknown) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       send({ progress: 0.08, label: "Abrindo o quadro 9:16" });
-      runRenderer(origin, id, seed, parsed.data.fps, arquivo, (frame, total) => {
+      runRenderer(origin, id, seed, parsed.data.fps, arquivo, extras, (frame, total) => {
         send({ progress: Math.min(0.96, 0.08 + (frame / total) * 0.88), label: `Quadro ${frame} de ${total}`, frame, total });
       }).then((reported) => {
         send({ ...payload, arquivo: reported?.arquivo ?? arquivo, frames: reported?.frames ?? null, progress: 1, label: "Vídeo pronto" });
@@ -67,9 +71,20 @@ function slug(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "roleta";
 }
 
-function runRenderer(origin: string, id: string, seed: number, fps: number, arquivo: string, onFrame?: (frame: number, total: number) => void) {
+/** Repassa as escolhas do take ao script de render, que monta a mesma query do render-view. */
+function argsDoTake(opcoes: OpcoesTake) {
+  const args: string[] = [];
+  const forcar = codificarPares(opcoes.forcados);
+  const memes = codificarPares(opcoes.memesForcados);
+  if (forcar) args.push("--forcar", forcar);
+  if (memes) args.push("--memes", memes);
+  if (opcoes.imagemFinalUrl) args.push("--final", opcoes.imagemFinalUrl);
+  return args;
+}
+
+function runRenderer(origin: string, id: string, seed: number, fps: number, arquivo: string, extras: string[], onFrame?: (frame: number, total: number) => void) {
   const cli = path.join(process.cwd(), "node_modules", "tsx", "dist", "cli.mjs");
-  const args = ["--base", origin, "--id", id, "--seed", String(seed), "--fps", String(fps), "--out", arquivo];
+  const args = ["--base", origin, "--id", id, "--seed", String(seed), "--fps", String(fps), "--out", arquivo, ...extras];
   return new Promise<{ arquivo: string; frames: number; fps: number } | null>((resolve, reject) => {
     const env = { ...process.env };
     delete env.PLAYWRIGHT_BROWSERS_PATH;

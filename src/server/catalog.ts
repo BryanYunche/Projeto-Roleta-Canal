@@ -1,8 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { decorateItems, estimarDuracao, simular } from "@/lib/roulette/engine";
+import { decorateItems, estimarDuracao, simular, textoRevelacao } from "@/lib/roulette/engine";
 import { coresSolidas } from "@/lib/color/shade";
-import type { CategoriaModel, FaixaModel, ItemModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
+import type { CategoriaModel, FaixaModel, ItemModel, MemeModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
 import { cleanTag, type categoriaInput, type itemInput, type memeInput, type roletaInput } from "@/server/schemas";
 import type { z } from "zod";
 
@@ -270,6 +270,10 @@ function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>, c
     gapTickSegundos: row.gapTickSegundos,
     estiloSelecao: row.estiloSelecao,
     volumeSelecao: row.volumeSelecao,
+    revelacaoAtiva: row.revelacaoAtiva,
+    tituloRevelacao: row.tituloRevelacao,
+    promptRevelacao: row.promptRevelacao,
+    tempoRevelacaoSegundos: row.tempoRevelacaoSegundos,
     categorias: row.categorias.map((link) => toCategoria(link.categoria, curva)),
   };
 }
@@ -317,6 +321,10 @@ export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
     gap_tick_segundos: roleta.gapTickSegundos,
     estilo_selecao: roleta.estiloSelecao,
     volume_selecao: roleta.volumeSelecao,
+    revelacao_ativa: roleta.revelacaoAtiva,
+    titulo_revelacao: roleta.tituloRevelacao,
+    prompt_revelacao: roleta.promptRevelacao,
+    tempo_revelacao_segundos: roleta.tempoRevelacaoSegundos,
     categorias: roleta.categorias.map(categoriaJson),
     duracao_estimada: {
       atributos: estimativa.atributos,
@@ -356,6 +364,10 @@ export async function createRoleta(input: z.infer<typeof roletaInput>) {
       gapTickSegundos: input.gap_tick_segundos,
       estiloSelecao: input.estilo_selecao,
       volumeSelecao: input.volume_selecao,
+      revelacaoAtiva: input.revelacao_ativa,
+      tituloRevelacao: input.titulo_revelacao,
+      promptRevelacao: input.prompt_revelacao?.trim() || null,
+      tempoRevelacaoSegundos: input.tempo_revelacao_segundos,
       categorias: {
         create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
       },
@@ -388,6 +400,10 @@ export async function updateRoleta(id: string, input: z.infer<typeof roletaInput
       gapTickSegundos: input.gap_tick_segundos,
       estiloSelecao: input.estilo_selecao,
       volumeSelecao: input.volume_selecao,
+      revelacaoAtiva: input.revelacao_ativa,
+      tituloRevelacao: input.titulo_revelacao,
+      promptRevelacao: input.prompt_revelacao?.trim() || null,
+      tempoRevelacaoSegundos: input.tempo_revelacao_segundos,
       categorias: {
         create: input.categoria_ids.map((categoriaId, ordem) => ({ categoriaId, ordem })),
       },
@@ -430,10 +446,19 @@ export async function deleteFaixa(id: string) {
   await prisma.faixaMusica.delete({ where: { id } });
 }
 
-export function fichaJson(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = []) {
-  const sim = simular(roleta, memes, seed, faixas);
+/** Converte o corpo de simulate/render (snake_case) nas opções do motor. */
+export function opcoesDoTake(input: { forcados?: Record<string, string>; memes_forcados?: Record<string, string>; imagem_final_url?: string | null }): OpcoesTake {
+  return { forcados: input.forcados, memesForcados: input.memes_forcados, imagemFinalUrl: input.imagem_final_url ?? null };
+}
+
+export function fichaJson(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = [], opcoes: OpcoesTake = {}) {
+  const sim = simular(roleta, memes, seed, faixas, opcoes);
   return {
     seed: sim.seed,
+    forcados: opcoes.forcados ?? {},
+    memes_forcados: opcoes.memesForcados ?? {},
+    revelacao: sim.revelacao ? { imagem_url: sim.revelacao.url, titulo: sim.revelacao.titulo } : null,
+    prompt_revelacao: roleta.revelacaoAtiva ? textoRevelacao(roleta, sim.hits) : null,
     poder_total: round(sim.poderTotal, 3),
     rank: sim.rank,
     duracao_exata_segundos: round(sim.duracaoExata, 3),

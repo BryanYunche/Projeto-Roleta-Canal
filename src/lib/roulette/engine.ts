@@ -5,6 +5,7 @@ import type {
   FaixaModel,
   ItemModel,
   MemeModel,
+  OpcoesTake,
   Phase,
   RankName,
   RoletaModel,
@@ -171,7 +172,23 @@ export function escolherFaixa(roleta: RoletaModel, faixas: FaixaModel[], rand: (
   return faixas[Math.min(faixas.length - 1, Math.floor(rand() * faixas.length))];
 }
 
-export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = []): Simulation {
+/** RNG próprio de cada categoria, para que um resultado forçado não mexa no sorteio das outras. */
+function randDaCategoria(seed: number, index: number) {
+  return mulberry32((Math.imul(seed ^ 0x9e3779b9, 31) + Math.imul(index + 1, 0x85ebca6b)) >>> 0);
+}
+
+export function textoRevelacao(roleta: Pick<RoletaModel, "promptRevelacao">, hits: Pick<SpinHit, "categoria" | "item">[]) {
+  const template = roleta.promptRevelacao?.trim();
+  if (!template) return hits.map((hit) => `${hit.categoria.titulo}: ${hit.item.nome}`).join(", ");
+  const mapa = new Map(hits.map((hit) => [normalizar(hit.categoria.titulo), hit.item.nome]));
+  return template.replace(/\{([^{}]+)\}/g, (inteiro, chave: string) => mapa.get(normalizar(chave)) ?? inteiro);
+}
+
+function normalizar(texto: string) {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
+
+export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = [], opcoes: OpcoesTake = {}): Simulation {
   if (roleta.categorias.length === 0) {
     throw new Error("A roleta precisa de pelo menos uma categoria.");
   }
@@ -190,9 +207,19 @@ export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, f
 
   roleta.categorias.forEach((categoria, index) => {
     const slices = slicesOf(categoria.itens);
-    const chosen = slices[pickIndex(categoria.itens, rand)];
+    const sorteado = slices[pickIndex(categoria.itens, rand)];
+    const forcadoId = opcoes.forcados?.[categoria.id];
+    const forcado = forcadoId ? slices.find((slice) => slice.item.id === forcadoId) : undefined;
+    const chosen = forcado ?? sorteado;
     const { landingLocal, toRot } = landingRotation(chosen, rotation, rand);
-    const meme = escolherMeme(chosen.item.memeTag, memes, rand);
+    // O meme do item sorteado é sempre tirado, para o RNG andar igual com ou sem resultado forçado.
+    const memeSorteado = escolherMeme(sorteado.item.memeTag, memes, rand);
+    const memeFixo = opcoes.memesForcados?.[categoria.id];
+    const meme = memeFixo
+      ? memes.find((entry) => entry.id === memeFixo) ?? null
+      : chosen === sorteado
+        ? memeSorteado
+        : escolherMeme(chosen.item.memeTag, memes, randDaCategoria(seed, index));
     poder += chosen.item.peso;
     const hit: SpinHit = {
       categoria,
@@ -223,17 +250,25 @@ export function simular(roleta: RoletaModel, memes: MemeModel[], seed: number, f
 
   const finaleEnd = clock + roleta.tempoFichaFinalSegundos;
   phases.push({ kind: "finale", t0: clock, t1: finaleEnd });
+  let fim = finaleEnd;
+  const url = opcoes.imagemFinalUrl?.trim();
+  const revelacao = roleta.revelacaoAtiva && url ? { url, titulo: roleta.tituloRevelacao } : null;
+  if (revelacao) {
+    fim = finaleEnd + Math.max(0.5, roleta.tempoRevelacaoSegundos);
+    phases.push({ kind: "revelacao", t0: finaleEnd, t1: fim });
+  }
 
   return {
     seed,
     hits,
     poderTotal: poder,
     rank: rankFor(poder),
-    duracaoExata: finaleEnd,
+    duracaoExata: fim,
     estimativa: estimarDuracao(roleta, memes),
     phases,
     ticks,
     faixa: escolherFaixa(roleta, faixas, rand),
+    revelacao,
   };
 }
 
@@ -282,6 +317,10 @@ export function amostrar(sim: Simulation, time: number): Sample {
   const power = powerAt(sim, t);
   const footer = footerFor(sim, t);
   if (phase.kind === "finale") return { scene: "finale", power: sim.poderTotal, footer };
+  if (phase.kind === "revelacao") {
+    const elapsed = t - phase.t0;
+    return { scene: "revelacao", elapsed, progress: Math.min(1, elapsed / Math.max(phase.t1 - phase.t0, 0.001)) };
+  }
 
   const hit = sim.hits[phase.index];
   const slices = slicesOf(hit.categoria.itens);

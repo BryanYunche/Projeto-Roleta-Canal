@@ -59,14 +59,24 @@ export const roletaInput = z.object({
   gap_tick_segundos: z.number().min(0).max(0.4).default(0.055),
   estilo_selecao: z.enum(["IMPACTO", "FANFARRA", "CRISTAL", "HARPA", "CORO", "MOEDA", "SINO", "VITORIA", "MUDO"]).default("IMPACTO"),
   volume_selecao: z.number().min(0).max(1).default(0.7),
+  revelacao_ativa: z.boolean().default(false),
+  titulo_revelacao: z.string().trim().max(60).default("E o resultado é…"),
+  prompt_revelacao: z.string().trim().max(1500).nullable().optional(),
+  tempo_revelacao_segundos: z.number().min(0.5).max(20).default(4.5),
 });
 
-export const simulateInput = z.object({
+/** Escolhas de um take, aceitas por simulate e render. */
+const takeInput = {
   seed: z.number().int().nonnegative().optional(),
-});
+  forcados: z.record(z.string().min(1), z.string().min(1)).optional(),
+  memes_forcados: z.record(z.string().min(1), z.string().min(1)).optional(),
+  imagem_final_url: z.string().trim().max(500).nullable().optional(),
+};
+
+export const simulateInput = z.object(takeInput);
 
 export const renderInput = z.object({
-  seed: z.number().int().nonnegative().optional(),
+  ...takeInput,
   fps: z.number().int().min(8).max(60).default(30),
 });
 

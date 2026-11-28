@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { RouletteStage } from "@/components/wheel/RouletteStage";
+import { opcoesDaQuery } from "@/lib/roulette/take";
 import { api, toFaixa, toMeme, toRoleta, type ApiFaixa, type ApiMeme, type ApiRoleta } from "@/lib/api";
 
 function RenderCanvas() {
   const params = useParams<{ id: string }>();
   const search = useSearchParams();
   const seed = Number(search.get("seed") ?? "1");
+  const query = search.toString();
+  const opcoes = useMemo(() => opcoesDaQuery((chave) => new URLSearchParams(query).get(chave)), [query]);
   const [pack, setPack] = useState<{ roleta: ReturnType<typeof toRoleta>; memes: ReturnType<typeof toMeme>[]; faixas: ReturnType<typeof toFaixa>[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,6 +39,7 @@ function RenderCanvas() {
       memes={pack.memes}
       faixas={pack.faixas}
       seed={Number.isFinite(seed) ? seed : 1}
+      opcoes={opcoes}
       mode="record"
       className="block h-[1920px] w-[1080px]"
     />

@@ -37,6 +37,10 @@ export function paintFrame(
     paintFinale(ctx, roleta, sim);
     return;
   }
+  if (sample.scene === "revelacao") {
+    paintRevelacao(ctx, roleta, sim, sample.progress, sample.elapsed, images);
+    return;
+  }
 
   const categoria = roleta.categorias[sample.index];
   paintTop(ctx, roleta, categoria, sample, theme);
@@ -388,6 +392,87 @@ function paintFinale(ctx: CanvasRenderingContext2D, roleta: RoletaModel, sim: Si
   ctx.font = "700 24px Inter";
   ctx.fillStyle = "#e39b45";
   ctx.fillText("PODER TOTAL", 540, 1680);
+}
+
+/** Cena final: a imagem do take (ex.: gerada por IA) em destaque, com zoom lento e flash na entrada. */
+function paintRevelacao(
+  ctx: CanvasRenderingContext2D,
+  roleta: RoletaModel,
+  sim: Simulation,
+  progress: number,
+  elapsed: number,
+  images: Map<string, MemeSource>,
+) {
+  if (!sim.revelacao) return;
+  const theme = roleta.tema ?? "ANIME";
+  const source = images.get(sim.revelacao.url);
+  const entrada = Math.min(1, elapsed / 0.6);
+  const ease = 1 - (1 - entrada) ** 3;
+
+  const titulo = sim.revelacao.titulo.trim();
+  if (titulo) {
+    ctx.save();
+    ctx.globalAlpha = ease;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff8ee";
+    ctx.shadowColor = "rgba(0,0,0,0.7)";
+    ctx.shadowBlur = 18;
+    const family = themeFont(theme);
+    fit(ctx, titulo.toUpperCase(), family, 920, 76, 34);
+    ctx.fillText(titulo.toUpperCase(), 540, 250 - (1 - ease) * 40);
+    ctx.restore();
+  }
+
+  const box = { x: 70, y: 330, w: 940, h: 1260 };
+  ctx.save();
+  ctx.globalAlpha = ease;
+  const pop = 0.82 + 0.18 * ease;
+  ctx.translate(540, box.y + box.h / 2);
+  ctx.scale(pop, pop);
+  ctx.translate(-540, -(box.y + box.h / 2));
+  ctx.shadowColor = "rgba(0,0,0,0.6)";
+  ctx.shadowBlur = 50;
+  round(ctx, box.x, box.y, box.w, box.h, 44);
+  ctx.fillStyle = "#0c0b0a";
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.clip();
+  if (source) {
+    const { width, height } = sourceSize(source);
+    const zoom = 1 + 0.08 * progress;
+    const cover = Math.max(box.w / width, box.h / height) * zoom;
+    const w = width * cover;
+    const h = height * cover;
+    const image = isAnimated(source) ? frameAt(source, elapsed * 1000) : source;
+    ctx.drawImage(image, 540 - w / 2, box.y + box.h / 2 - h / 2, w, h);
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = ease;
+  round(ctx, box.x, box.y, box.w, box.h, 44);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = RANK_COLOR[sim.rank] ?? "#e39b45";
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = ease;
+  ctx.textAlign = "center";
+  ctx.fillStyle = RANK_COLOR[sim.rank] ?? "#fff";
+  ctx.font = "700 34px Inter";
+  ctx.fillText(`RANK ${sim.rank.toUpperCase()} · PODER ${formatPeso(sim.poderTotal)}`, 540, 1680);
+  ctx.fillStyle = "#a3988c";
+  ctx.font = "700 26px Inter";
+  ctx.fillText(roleta.nomeProjeto.toUpperCase(), 540, 1735);
+  ctx.restore();
+
+  if (elapsed < 0.35) {
+    ctx.save();
+    ctx.globalAlpha = 1 - elapsed / 0.35;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, FRAME_W, FRAME_H);
+    ctx.restore();
+  }
 }
 
 function fit(ctx: CanvasRenderingContext2D, text: string, family: string, maxWidth: number, max: number, min: number) {

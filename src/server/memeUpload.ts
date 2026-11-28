@@ -70,7 +70,7 @@ async function probeSeconds(file: string) {
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
-async function saveUpload(file: File) {
+export async function saveUpload(file: File) {
   const bytes = Buffer.from(await file.arrayBuffer());
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80) || "meme";
   const name = `${Date.now()}-${safe}`;

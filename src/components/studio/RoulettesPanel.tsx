@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Clapperboard, Play } from "lucide-react";
+import { codificarPares } from "@/lib/roulette/take";
 import { api, toFaixa, toMeme, toRoleta, type ApiCategoria, type ApiFaixa, type ApiMeme, type ApiRoleta } from "@/lib/api";
 import { estimarDuracao } from "@/lib/roulette/engine";
 import type { EstiloSelecao, EstiloTick, ModoMusica, ThemeId } from "@/lib/roulette/types";
-import { RouletteStage, unlockAudio } from "@/components/wheel/RouletteStage";
+import { TakePanel, type Take } from "@/components/studio/TakePanel";
 import { ThemeLive } from "@/components/studio/ThemeLive";
 import { setRenderProgress } from "@/components/studio/render-progress";
 import { THEMES } from "@/components/wheel/theme-paint";
@@ -40,6 +41,10 @@ type Draft = {
   gap_tick_segundos: number;
   estilo_selecao: EstiloSelecao;
   volume_selecao: number;
+  revelacao_ativa: boolean;
+  titulo_revelacao: string;
+  prompt_revelacao: string | null;
+  tempo_revelacao_segundos: number;
   categoria_ids: string[];
 };
 
@@ -61,7 +66,7 @@ export function RoulettesPanel({
   const [draft, setDraft] = useState<Draft | null>(roletas[0] ? fromApi(roletas[0]) : null);
   const [openId, setOpenId] = useState<string | null>(roletas[0]?.id ?? null);
   const [openCat, setOpenCat] = useState<string | null>(null);
-  const [test, setTest] = useState<{ roleta: ApiRoleta; seed: number } | null>(null);
+  const [test, setTest] = useState<ApiRoleta | null>(null);
   const [renderMsg, setRenderMsg] = useState<string | null>(null);
   const [renderJob, setRenderJob] = useState<{ id: string; nome: string; progress: number; label: string } | null>(null);
   useEffect(() => {
@@ -76,7 +81,7 @@ export function RoulettesPanel({
       .filter((roleta) => universo === "TODOS" || roleta.tema === universo)
       .slice()
       .sort((a, b) => {
-        const tema = ORDEM_TEMA.indexOf(a.tema) - ORDEM_TEMA.indexOf(b.tema);
+        const tema = ORDEM_TEMA.indexOf(a.tema ?? "ANIME") - ORDEM_TEMA.indexOf(b.tema ?? "ANIME");
         if (tema !== 0) return tema;
         return ORDEM_ATRIBUTO.indexOf(sufixo(a.nome_projeto)) - ORDEM_ATRIBUTO.indexOf(sufixo(b.nome_projeto));
       });
@@ -111,7 +116,7 @@ export function RoulettesPanel({
     }
   }
 
-  async function renderVideo(roleta: ApiRoleta) {
+  async function renderVideo(roleta: ApiRoleta, take: Take) {
     setRenderJob({ id: roleta.id, nome: roleta.nome_projeto, progress: 0.02, label: "Salvando o estilo escolhido" });
     setRenderMsg(null);
     try {
@@ -120,7 +125,13 @@ export function RoulettesPanel({
       const response = await fetch(`/api/v1/roulettes/${roleta.id}/render`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-        body: JSON.stringify({ fps: 30 }),
+        body: JSON.stringify({
+          fps: 30,
+          seed: take.seed,
+          forcados: take.opcoes.forcados,
+          memes_forcados: take.opcoes.memesForcados,
+          imagem_final_url: take.opcoes.imagemFinalUrl ?? null,
+        }),
       });
       if (!response.ok || !response.body) {
         const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -145,7 +156,8 @@ export function RoulettesPanel({
           }
           if (event.download_url) {
             setRenderJob({ id: roleta.id, nome: roleta.nome_projeto, progress: 1, label: "Vídeo pronto" });
-            setRenderMsg(`Vídeo pronto (${event.ficha?.duracao_exata_segundos ?? "?"}s, rank ${event.ficha?.rank ?? "?"}). Arquivo: ${event.arquivo}`);
+            const fixos = codificarPares(take.opcoes.forcados) ? " · com resultados escolhidos" : "";
+            setRenderMsg(`Vídeo pronto (seed ${take.seed}${fixos}, ${event.ficha?.duracao_exata_segundos ?? "?"}s, rank ${event.ficha?.rank ?? "?"}). Arquivo: ${event.arquivo}`);
             window.open(event.download_url, "_blank");
           }
         }
@@ -233,14 +245,11 @@ export function RoulettesPanel({
                 <div className="flex flex-wrap gap-2">
                   <button
                     className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink"
-                    onClick={() => {
-                      unlockAudio();
-                      setTest({ roleta: withDraft(roleta, draft), seed: Math.floor(Math.random() * 1_000_000_000) });
-                    }}
+                    onClick={() => setTest(withDraft(roleta, draft))}
                   >
-                    <Play size={16} /> Testar Roleta
+                    <Play size={16} /> Testar / montar take
                   </button>
-                  <button disabled={renderJob?.id === roleta.id && renderJob.progress < 1} className="flex items-center gap-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink disabled:opacity-50" onClick={() => void renderVideo(roleta)}>
+                  <button disabled={renderJob?.id === roleta.id && renderJob.progress < 1} className="flex items-center gap-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink disabled:opacity-50" onClick={() => setTest(withDraft(roleta, draft))}>
                     <Clapperboard size={16} /> {renderJob?.id === roleta.id && renderJob.progress < 1 ? "Gerando…" : "Gerar Vídeo (MP4)"}
                   </button>
                   <button
@@ -286,6 +295,10 @@ export function RoulettesPanel({
             gap_tick_segundos: 0.055,
             estilo_selecao: "IMPACTO",
             volume_selecao: 0.7,
+            revelacao_ativa: false,
+            titulo_revelacao: "E o resultado é…",
+            prompt_revelacao: null,
+            tempo_revelacao_segundos: 4.5,
             categoria_ids: atributos.slice(0, 1).map((item) => item.id),
           })}>Criar outra</button>
         </div>
@@ -394,6 +407,31 @@ export function RoulettesPanel({
                 <input type="number" step={0.1} className="w-full rounded-lg border border-line bg-ink px-2 py-2" value={draft.fade_out_segundos} onChange={(e) => setDraft({ ...draft, fade_out_segundos: Number(e.target.value) })} />
               </span>
             </label>
+            <div className="md:col-span-2 space-y-2 rounded-2xl border border-line p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={draft.revelacao_ativa} onChange={(e) => setDraft({ ...draft, revelacao_ativa: e.target.checked })} />
+                Revelação final com imagem (ex.: o animal gerado por IA)
+              </label>
+              {draft.revelacao_ativa && (
+                <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
+                  <label className="text-sm text-mist">Título da cena
+                    <input className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" maxLength={60} value={draft.titulo_revelacao} onChange={(e) => setDraft({ ...draft, titulo_revelacao: e.target.value })} />
+                  </label>
+                  <label className="text-sm text-mist">Duração (s)
+                    <input type="number" min={0.5} max={20} step={0.5} className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-2" value={draft.tempo_revelacao_segundos} onChange={(e) => setDraft({ ...draft, tempo_revelacao_segundos: Number(e.target.value) })} />
+                  </label>
+                  <label className="text-sm text-mist sm:col-span-2">Modelo do prompt de IA — use {"{Nome da categoria}"} para inserir o resultado
+                    <textarea
+                      className="mt-1 h-24 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm"
+                      placeholder={draft.categoria_ids.length ? `Foto realista de um animal ${draft.categoria_ids.map((id) => `{${atributos.find((item) => item.id === id)?.titulo ?? "?"}}`).join(", ")}, fundo de natureza, 9:16` : "Foto realista de um animal {Habitat}, {Dieta}…"}
+                      value={draft.prompt_revelacao ?? ""}
+                      onChange={(e) => setDraft({ ...draft, prompt_revelacao: e.target.value || null })}
+                    />
+                  </label>
+                  <p className="text-xs text-mist sm:col-span-2">A imagem é escolhida em cada take: monte o take, copie o prompt, gere a imagem e envie antes de gravar.</p>
+                </div>
+              )}
+            </div>
             <TrackForm onChange={onChange} />
             {estimate && (
               <p className="md:col-span-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink">
@@ -409,18 +447,19 @@ export function RoulettesPanel({
         )}
       </section>
       {test && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/80 p-4" onClick={() => setTest(null)}>
-          <div className="max-h-[92vh]" onClick={(event) => event.stopPropagation()}>
-            <RouletteStage
-              roleta={toRoleta(test.roleta, curva)}
-              memes={memes.map(toMeme)}
-              faixas={faixas.map(toFaixa)}
-              seed={test.seed}
-              autoPlay
-              className="h-[86vh] w-auto rounded-2xl"
-            />
-          </div>
-        </div>
+        <TakePanel
+          roleta={test}
+          memes={memes}
+          faixas={faixas}
+          curva={curva}
+          gravando={renderJob?.id === test.id && renderJob.progress < 1}
+          onClose={() => setTest(null)}
+          onRecord={(take) => {
+            const roleta = test;
+            setTest(null);
+            void renderVideo(roleta, take);
+          }}
+        />
       )}
     </div>
   );
@@ -447,6 +486,10 @@ function fromApi(roleta: ApiRoleta): Draft {
     gap_tick_segundos: roleta.gap_tick_segundos ?? 0.055,
     estilo_selecao: roleta.estilo_selecao ?? "IMPACTO",
     volume_selecao: roleta.volume_selecao ?? 0.7,
+    revelacao_ativa: roleta.revelacao_ativa ?? false,
+    titulo_revelacao: roleta.titulo_revelacao ?? "E o resultado é…",
+    prompt_revelacao: roleta.prompt_revelacao ?? null,
+    tempo_revelacao_segundos: roleta.tempo_revelacao_segundos ?? 4.5,
     categoria_ids: roleta.categorias.map((categoria) => categoria.id),
   };
 }
@@ -470,6 +513,10 @@ function withDraft(roleta: ApiRoleta, draft: Draft | null): ApiRoleta {
     gap_tick_segundos: draft.gap_tick_segundos,
     estilo_selecao: draft.estilo_selecao,
     volume_selecao: draft.volume_selecao,
+    revelacao_ativa: draft.revelacao_ativa,
+    titulo_revelacao: draft.titulo_revelacao,
+    prompt_revelacao: draft.prompt_revelacao,
+    tempo_revelacao_segundos: draft.tempo_revelacao_segundos,
   };
 }
 
@@ -515,6 +562,10 @@ function fakeRoleta(draft: Draft, categorias: ApiCategoria[]): ApiRoleta {
     gap_tick_segundos: draft.gap_tick_segundos,
     estilo_selecao: draft.estilo_selecao,
     volume_selecao: draft.volume_selecao,
+    revelacao_ativa: draft.revelacao_ativa,
+    titulo_revelacao: draft.titulo_revelacao,
+    prompt_revelacao: draft.prompt_revelacao,
+    tempo_revelacao_segundos: draft.tempo_revelacao_segundos,
     categorias,
     duracao_estimada: { atributos: categorias.length, atributos_com_tag_ativa: 0, tempo_base_segundos: 0, tempo_maximo_segundos: 0 },
   };

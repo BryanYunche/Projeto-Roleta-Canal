@@ -58,6 +58,10 @@ export type ApiRoleta = {
   gap_tick_segundos?: number;
   estilo_selecao?: EstiloSelecao;
   volume_selecao?: number;
+  revelacao_ativa?: boolean;
+  titulo_revelacao?: string;
+  prompt_revelacao?: string | null;
+  tempo_revelacao_segundos?: number;
   categorias: ApiCategoria[];
   duracao_estimada: {
     atributos: number;
@@ -132,6 +136,10 @@ export function toRoleta(roleta: ApiRoleta, curva = 50): RoletaModel {
     gapTickSegundos: roleta.gap_tick_segundos ?? 0.055,
     estiloSelecao: roleta.estilo_selecao ?? "IMPACTO",
     volumeSelecao: roleta.volume_selecao ?? 0.7,
+    revelacaoAtiva: roleta.revelacao_ativa ?? false,
+    tituloRevelacao: roleta.titulo_revelacao ?? "E o resultado é…",
+    promptRevelacao: roleta.prompt_revelacao ?? null,
+    tempoRevelacaoSegundos: roleta.tempo_revelacao_segundos ?? 4.5,
     categorias: roleta.categorias.map((categoria) => toCategoria(categoria, curva)),
   };
 }

@@ -12,6 +12,7 @@
     "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts",
     "setup": "prisma generate && prisma db push && tsx prisma/seed.ts && playwright install chromium",
     "test:math": "tsx src/lib/math/chance.test.ts",
+    "test:take": "tsx src/lib/roulette/take.test.ts",
     "mcp": "tsx mcp-server.ts",
     "render": "tsx scripts/render-video.ts"
   },

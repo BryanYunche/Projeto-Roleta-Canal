@@ -8,6 +8,7 @@ import ffmpegStatic from "ffmpeg-static";
 import { timelineWav } from "../src/lib/audio/wav";
 import { simular } from "../src/lib/roulette/engine";
 import { toFaixa, toMeme, toRoleta, type ApiFaixa, type ApiMeme, type ApiRoleta } from "../src/lib/api";
+import { opcoesDaQuery, queryDoTake } from "../src/lib/roulette/take";
 
 const args = readArgs(process.argv.slice(2));
 const base = args.base ?? "http://localhost:3000";
@@ -15,6 +16,8 @@ const id = required(args.id, "--id");
 const seed = Number(required(args.seed, "--seed"));
 const fps = Number(args.fps ?? "30");
 const out = required(args.out, "--out");
+// Mesmo formato da query do render-view: --forcar cat:item,... --memes cat:meme,... --final /uploads/x.png
+const opcoes = opcoesDaQuery((chave) => args[chave]);
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.stack ?? error.message : error);
@@ -30,7 +33,7 @@ const payload = await fetch(`${base}/api/v1/roulettes/${id}`).then(async (respon
 const roleta = toRoleta(payload.roleta, payload.curva_chance ?? 50);
 const memes = payload.memes.map(toMeme);
 const faixas = (payload.faixas ?? []).map(toFaixa);
-const sim = simular(roleta, memes, seed, faixas);
+const sim = simular(roleta, memes, seed, faixas, opcoes);
 const frames = Math.max(1, Math.ceil(sim.duracaoExata * fps - 1e-6));
 const videoDuration = frames / fps;
 const temp = await mkdtemp(path.join(tmpdir(), "forge-"));
@@ -42,7 +45,7 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
-  await page.goto(`${base}/render-view/${id}?seed=${seed}`, { waitUntil: "networkidle" });
+  await page.goto(`${base}/render-view/${id}?${queryDoTake(seed, opcoes)}`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => window.__forge?.ready === true, undefined, { timeout: 30000 });
   for (let frame = 0; frame < frames; frame++) {
     const time = Math.min(sim.duracaoExata, frame / fps);
@@ -56,7 +59,7 @@ try {
 }
 
 const wav = path.join(temp, "ticks.wav");
-const selections = sim.phases.filter((phase) => phase.kind === "spin").map((phase) => phase.t1);
+const selections = sim.phases.flatMap((phase) => (phase.kind === "spin" || phase.kind === "revelacao" ? [phase.kind === "spin" ? phase.t1 : phase.t0] : []));
 await writeFile(wav, timelineWav(sim.ticks, videoDuration, roleta.estiloTick, roleta.volumeTick, selections, roleta.estiloSelecao, roleta.volumeSelecao));
 await mkdir(path.dirname(out), { recursive: true });
 await runFfmpeg(muxArgs({

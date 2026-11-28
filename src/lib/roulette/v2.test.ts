@@ -59,6 +59,10 @@ function roleta(modo: RoletaModel["modoMusica"], faixaId: string | null): Roleta
     gapTickSegundos: 0,
     estiloSelecao: "IMPACTO",
     volumeSelecao: 0.7,
+    revelacaoAtiva: false,
+    tituloRevelacao: "E o resultado é…",
+    promptRevelacao: null,
+    tempoRevelacaoSegundos: 4.5,
     categorias: [
       {
         id: "afinidade",

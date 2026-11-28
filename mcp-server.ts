@@ -27,8 +27,8 @@ const tools = [
   { name: "create_roulette", description: "Cria uma roleta com categorias ordenadas.", inputSchema: { type: "object", properties: { nome_projeto: { type: "string" }, categoria_ids: { type: "array", items: { type: "string" } }, cor_fundo_video: { type: "string" }, cor_letra_global: { type: "string" }, tempo_giro_segundos: { type: "number" }, tema: { type: "string", enum: ["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"] }, modo_musica: { type: "string", enum: ["FIXA", "ALEATORIA", "SEM"] }, faixa_id: { type: "string" }, volume_musica: { type: "number" }, fade_in_segundos: { type: "number" }, fade_out_segundos: { type: "number" } }, required: ["nome_projeto", "categoria_ids"] } },
   { name: "update_roulette", description: "Atualiza uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "delete_roulette", description: "Remove uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
-  { name: "simulate_roulette", description: "Sorteia a ficha, os memes e a duração exata.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" } }, required: ["id"] } },
-  { name: "render_roulette", description: "Renderiza o MP4 1080x1920 e devolve o caminho do arquivo.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, fps: { type: "number" } }, required: ["id"] } },
+  { name: "simulate_roulette", description: "Sorteia a ficha, os memes e a duração exata. A mesma seed + escolhas gera o mesmo vídeo no render.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, memes_forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> meme_id" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
+  { name: "render_roulette", description: "Renderiza o MP4 1080x1920 e devolve o caminho do arquivo. Use a seed e as escolhas de um simulate para gravar exatamente aquele take.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, fps: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, memes_forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> meme_id" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
 ];
 
 async function callTool(name: string, args: Record<string, unknown>) {
@@ -62,9 +62,9 @@ async function callTool(name: string, args: Record<string, unknown>) {
     case "delete_roulette":
       return send(`/api/v1/roulettes/${args.id}`, "DELETE");
     case "simulate_roulette":
-      return send(`/api/v1/roulettes/${args.id}/simulate`, "POST", { seed: args.seed });
+      return send(`/api/v1/roulettes/${args.id}/simulate`, "POST", { seed: args.seed, forcados: args.forcados, memes_forcados: args.memes_forcados, imagem_final_url: args.imagem_final_url });
     case "render_roulette":
-      return send(`/api/v1/roulettes/${args.id}/render`, "POST", { seed: args.seed, fps: args.fps ?? 30 });
+      return send(`/api/v1/roulettes/${args.id}/render`, "POST", { seed: args.seed, fps: args.fps ?? 30, forcados: args.forcados, memes_forcados: args.memes_forcados, imagem_final_url: args.imagem_final_url });
     default:
       throw new Error(`Tool desconhecida: ${name}`);
   }

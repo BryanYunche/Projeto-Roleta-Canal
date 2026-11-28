@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioManager } from "@/lib/audio/manager";
 import { simular } from "@/lib/roulette/engine";
-import type { FaixaModel, MemeModel, RoletaModel } from "@/lib/roulette/types";
+import type { FaixaModel, MemeModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
 import { FRAME_H, FRAME_W, paintFrame } from "@/components/wheel/paint";
 import { FONT_OPTIONS } from "@/lib/fonts";
 import { decodeAnimated, isAnimated, type MemeSource } from "@/lib/media/animated";
@@ -22,12 +22,16 @@ type Props = {
   memes: MemeModel[];
   faixas?: FaixaModel[];
   seed: number;
+  /** Resultados forçados e imagem da revelação do take. */
+  opcoes?: OpcoesTake;
   mode?: "play" | "record";
   autoPlay?: boolean;
   className?: string;
 };
 
-export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play", autoPlay = false, className }: Props) {
+const SEM_OPCOES: OpcoesTake = {};
+
+export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_OPCOES, mode = "play", autoPlay = false, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imagesRef = useRef<Map<string, MemeSource>>(new Map());
   const skipRef = useRef(0);
@@ -47,7 +51,7 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
     let cancel = false;
     let frame = 0;
     skipRef.current = 0;
-    const sim = simular(roleta, memes, seed, faixas);
+    const sim = simular(roleta, memes, seed, faixas, opcoes);
     const draw = (time: number) => {
       if (cancel) return;
       paintFrame(ctx, roleta, sim, time, imagesRef.current);
@@ -57,6 +61,10 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
       liberar(imagesRef.current);
       // Só os memes sorteados: decodificar todos os GIFs do catálogo pesaria na memória.
       const usados = [...new Map(sim.hits.flatMap((hit) => (hit.meme ? [[hit.meme.arquivoUrl, hit.meme] as const] : []))).values()];
+      if (sim.revelacao) {
+        const url = sim.revelacao.url;
+        usados.push({ id: "revelacao", titulo: "Revelação", arquivoUrl: url, tipoMidia: /\.gif($|\?)/i.test(url) ? "GIF" : "IMAGE", tags: [], audioUrl: null, defaultDurationMs: 0, audioDurationMs: null });
+      }
       const carregadas = await loadImages(usados);
       if (cancel) {
         liberar(carregadas);
@@ -73,7 +81,7 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
       const audio = unlockAudio();
       if (!audio) return;
       const manager = new AudioManager(audio, roleta.estiloTick, roleta.estiloSelecao);
-      const selections = sim.phases.filter((phase) => phase.kind === "spin").map((phase) => phase.t1);
+      const selections = sim.phases.flatMap((phase) => (phase.kind === "spin" ? [phase.t1] : phase.kind === "revelacao" ? [phase.t0] : []));
       managerRef.current = manager;
       const urls = [sim.faixa?.arquivoUrl, ...sim.hits.map((hit) => hit.meme?.audioUrl)].filter((url): url is string => Boolean(url));
       await Promise.all(urls.map((url) => manager.load(url)));
@@ -112,7 +120,7 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
       managerRef.current?.stop();
       if (mode === "record") delete window.__forge;
     };
-  }, [roleta, memes, faixas, seed, mode, autoPlay]);
+  }, [roleta, memes, faixas, seed, opcoes, mode, autoPlay]);
 
   const canvas = (
     <canvas ref={canvasRef} id="forge-canvas" width={FRAME_W} height={FRAME_H} className={className} />
@@ -127,7 +135,7 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, mode = "play",
           className="absolute bottom-[8%] left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink"
           onClick={() => {
             const time = clockRef.current;
-            const sim = simular(roleta, memes, seed, faixas);
+            const sim = simular(roleta, memes, seed, faixas, opcoes);
             const live = sim.phases.find((entry) => entry.kind === "meme" && time >= entry.t0 && time < entry.t1);
             if (!live) return;
             skipRef.current += live.t1 - time;
