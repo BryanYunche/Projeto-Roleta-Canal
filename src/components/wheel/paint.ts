@@ -1,7 +1,9 @@
 import { amostrar, formatPeso, poderMaximo } from "@/lib/roulette/engine";
-import type { CategoriaModel, RoletaModel, Simulation, ThemeId } from "@/lib/roulette/types";
+import type { CategoriaModel, Emocao, RoletaModel, SampleFala, Simulation, ThemeId } from "@/lib/roulette/types";
 import { corSobreFundo } from "@/lib/color/shade";
-import { frameAt, isAnimated, sourceSize, type MemeSource } from "@/lib/media/animated";
+import { AVATAR_H, AVATAR_W, type Avatar3d } from "@/components/wheel/avatar3d";
+import { poseDoAvatar } from "@/lib/avatar/pose";
+import { frameAt, isAnimated, sourceSize, type Midia } from "@/lib/media/animated";
 import { paintThemeBackdrop, paintThemeFx, paintThemePointer, paintThemeRing, sliceStyle, themeFont } from "@/components/wheel/theme-paint";
 
 export const FRAME_W = 1080;
@@ -21,7 +23,8 @@ export function paintFrame(
   roleta: RoletaModel,
   sim: Simulation,
   time: number,
-  images: Map<string, MemeSource>,
+  images: Map<string, Midia>,
+  avatar3d: Avatar3d | null = null,
 ) {
   const sample = amostrar(sim, time);
   const theme = roleta.tema ?? "ANIME";
@@ -35,10 +38,12 @@ export function paintFrame(
 
   if (sample.scene === "finale") {
     paintFinale(ctx, roleta, sim);
+    paintNarrador(ctx, roleta, sample, images, time, "ficha", avatar3d);
     return;
   }
   if (sample.scene === "revelacao") {
     paintRevelacao(ctx, roleta, sim, sample.progress, sample.elapsed, images);
+    paintNarrador(ctx, roleta, sample, images, time, "ficha", avatar3d);
     return;
   }
 
@@ -56,12 +61,176 @@ export function paintFrame(
   paintThemePointer(ctx, theme);
   ctx.restore();
   paintThemeFx(ctx, theme, time, sample.spinSpeed, sample.landedAgo);
-  if (sample.meme && sample.memeAlpha > 0) {
-    paintMeme(ctx, sample.meme.arquivoUrl, sample.memeScale, sample.memeAlpha, sample.memeElapsed, images);
-  }
   paintPower(ctx, sample.power, poderMaximo(roleta.categorias), time);
-  paintFooter(ctx, sample.footer);
+  paintFooter(ctx, sample.footer, avatar3d ? 432 : roleta.narrador ? 300 : 84);
   paintPips(ctx, roleta.categorias.length, sample.index);
+  paintNarrador(ctx, roleta, sample, images, time, "roda", avatar3d);
+}
+
+type VozNarrador = { fala: SampleFala | null; humor: Emocao; humorAnterior: Emocao; humorHa: number };
+
+const ROSTO: Record<Emocao, string> = { neutro: "🙂", hype: "🤩", choque: "😱", rindo: "😂", triste: "😢", suspense: "🤨" };
+const COR_EMOCAO: Record<Emocao, string> = { neutro: "#e39b45", hype: "#facc15", choque: "#f43f5e", rindo: "#4ade80", triste: "#60a5fa", suspense: "#c084fc" };
+
+/**
+ * Avatar do narrador no canto inferior esquerdo (troca de expressão, pulsa com a voz)
+ * e a legenda da fala num balão ao lado. Na ficha e na revelação, fica no rodapé.
+ */
+function paintNarrador(
+  ctx: CanvasRenderingContext2D,
+  roleta: RoletaModel,
+  voz: VozNarrador,
+  images: Map<string, Midia>,
+  time: number,
+  lugar: "roda" | "ficha",
+  avatar3d: Avatar3d | null,
+) {
+  const narrador = roleta.narrador;
+  if (!narrador) return;
+  const { fala, humor } = voz;
+  if (avatar3d) {
+    paintNarrador3d(ctx, narrador.nome, voz, time, lugar, avatar3d);
+    return;
+  }
+  const volume = fala?.volume ?? 0;
+  const cx = 160;
+  const cy = lugar === "roda" ? 1610 : 1800;
+  const raio = lugar === "roda" ? 118 : 100;
+  const cor = COR_EMOCAO[humor];
+
+  // Balão da legenda primeiro, para o avatar ficar por cima da ponta.
+  if (fala && fala.texto.trim()) {
+    const x = cx + raio - 10;
+    paintBalao(ctx, fala, cor, x, lugar === "roda" ? 1408 : 1708, (lugar === "roda" ? 870 : 1020) - x, lugar === "roda" ? 250 : 190);
+  }
+
+  ctx.save();
+  const tremor = humor === "choque" || humor === "hype" ? Math.sin(time * 42) * volume * 5 : 0;
+  const pulso = 1 + volume * 0.09;
+  ctx.translate(cx + tremor, cy - volume * 8);
+  ctx.scale(pulso, pulso);
+  ctx.beginPath();
+  ctx.arc(0, 0, raio, 0, Math.PI * 2);
+  ctx.fillStyle = "#14110f";
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  const url = narrador.avatar[humor] ?? narrador.avatar.neutro;
+  const source = url ? images.get(url) : undefined;
+  if (source) {
+    const { width, height } = sourceSize(source);
+    const cover = Math.max((raio * 2) / width, (raio * 2) / height);
+    const image = isAnimated(source) ? frameAt(source, time * 1000) : source;
+    ctx.drawImage(image, (-width * cover) / 2, (-height * cover) / 2, width * cover, height * cover);
+  } else {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.round(raio * 1.15)}px "Noto Color Emoji", "Apple Color Emoji", sans-serif`;
+    ctx.fillText(ROSTO[humor], 0, raio * 0.08);
+    ctx.textBaseline = "alphabetic";
+  }
+  ctx.restore();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = cor;
+  ctx.stroke();
+  ctx.restore();
+
+  // Nome do narrador numa etiqueta abaixo do avatar.
+  ctx.save();
+  ctx.font = "800 24px Inter";
+  const nome = narrador.nome.toUpperCase();
+  const larguraNome = Math.min(260, ctx.measureText(nome).width + 32);
+  round(ctx, cx - larguraNome / 2, cy + raio - 14, larguraNome, 40, 20);
+  ctx.fillStyle = cor;
+  ctx.fill();
+  ctx.fillStyle = "#14110f";
+  ctx.textAlign = "center";
+  ctx.fillText(nome, cx, cy + raio + 14, larguraNome - 16);
+  ctx.restore();
+}
+
+/** Balão da legenda, com entrada em "pop" a partir da esquerda. */
+function paintBalao(ctx: CanvasRenderingContext2D, fala: SampleFala, cor: string, x: number, y: number, largura: number, altura: number) {
+  const entrada = Math.min(1, fala.elapsed / 0.16);
+  const escala = 0.85 + 0.15 * (1 - (1 - entrada) ** 3);
+  ctx.save();
+  ctx.globalAlpha = entrada;
+  ctx.translate(x, y + altura / 2);
+  ctx.scale(escala, escala);
+  ctx.translate(-x, -(y + altura / 2));
+  round(ctx, x, y, largura, altura, 34);
+  ctx.fillStyle = "rgba(10,8,7,0.92)";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = cor;
+  ctx.stroke();
+  const { linhas, tamanho } = quebrarLegenda(ctx, fala.texto, largura - 60, altura - 40);
+  ctx.fillStyle = "#fff8ee";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `800 ${tamanho}px Inter`;
+  const passo = tamanho * 1.18;
+  const topo = y + altura / 2 - ((linhas.length - 1) * passo) / 2;
+  linhas.forEach((linha, index) => ctx.fillText(linha, x + 30, topo + index * passo));
+  ctx.textBaseline = "alphabetic";
+  ctx.restore();
+}
+
+/** Avatar 3D da cintura para cima, colado na borda inferior, com a legenda ao lado. */
+function paintNarrador3d(ctx: CanvasRenderingContext2D, nome: string, voz: VozNarrador, time: number, lugar: "roda" | "ficha", avatar3d: Avatar3d) {
+  const roda = lugar === "roda";
+  const cor = COR_EMOCAO[voz.humor];
+  const w = roda ? AVATAR_W : 368;
+  const h = (w * AVATAR_H) / AVATAR_W;
+  const x = roda ? -44 : -34;
+  const y = FRAME_H - h;
+  const pose = poseDoAvatar({ tempo: time, humor: voz.humor, anterior: voz.humorAnterior, ha: voz.humorHa, fala: voz.fala });
+  // Brilho da cor da emoção atrás, para o busto destacar do fundo escuro.
+  const brilho = ctx.createRadialGradient(x + w / 2, y + h * 0.5, 20, x + w / 2, y + h * 0.5, w * 0.62);
+  brilho.addColorStop(0, `${cor}66`);
+  brilho.addColorStop(1, `${cor}00`);
+  ctx.save();
+  ctx.fillStyle = brilho;
+  ctx.fillRect(x - 60, y - 60, w + 120, h + 120);
+  ctx.drawImage(avatar3d.desenhar(pose, time), x, y, w, h);
+  ctx.restore();
+
+  const bx = roda ? 384 : 292;
+  if (voz.fala?.texto.trim()) paintBalao(ctx, voz.fala, cor, bx, roda ? 1408 : 1716, (roda ? 878 : 1040) - bx, roda ? 250 : 184);
+
+  ctx.save();
+  ctx.font = "800 24px Inter";
+  const etiqueta = nome.toUpperCase();
+  const largura = Math.min(300, ctx.measureText(etiqueta).width + 32);
+  round(ctx, 24, FRAME_H - 60, largura, 40, 20);
+  ctx.fillStyle = cor;
+  ctx.fill();
+  ctx.fillStyle = "#14110f";
+  ctx.textAlign = "left";
+  ctx.fillText(etiqueta, 40, FRAME_H - 32, largura - 24);
+  ctx.restore();
+}
+
+/** Quebra a legenda em até 3 linhas, diminuindo a fonte até caber no balão. */
+function quebrarLegenda(ctx: CanvasRenderingContext2D, texto: string, largura: number, altura: number) {
+  const palavras = texto.trim().split(/\s+/);
+  for (let tamanho = 52; tamanho >= 26; tamanho -= 2) {
+    ctx.font = `800 ${tamanho}px Inter`;
+    const linhas: string[] = [];
+    let atual = "";
+    for (const palavra of palavras) {
+      const teste = atual ? `${atual} ${palavra}` : palavra;
+      if (ctx.measureText(teste).width <= largura || !atual) atual = teste;
+      else {
+        linhas.push(atual);
+        atual = palavra;
+      }
+    }
+    if (atual) linhas.push(atual);
+    if (linhas.length * tamanho * 1.18 <= altura && linhas.every((linha) => ctx.measureText(linha).width <= largura)) return { linhas, tamanho };
+  }
+  ctx.font = "800 26px Inter";
+  return { linhas: [texto], tamanho: 26 };
 }
 
 function paintTop(
@@ -218,36 +387,6 @@ function sampleWinner(categoria: CategoriaModel, rotation: number) {
   return categoria.itens.at(-1)?.id ?? "";
 }
 
-function paintMeme(
-  ctx: CanvasRenderingContext2D,
-  url: string,
-  scale: number,
-  alpha: number,
-  elapsed: number,
-  images: Map<string, MemeSource>,
-) {
-  const source = images.get(url);
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.translate(470, 980);
-  ctx.scale(scale, scale);
-  // Só a mídia, com cantos arredondados: sem borda e sem o título do meme.
-  round(ctx, -250, -250, 500, 500, 36);
-  ctx.fillStyle = "#0c0b0a";
-  ctx.fill();
-  ctx.clip();
-  if (source) {
-    // Preenche o quadro de 500×500 sem esticar: GIFs raramente são quadrados.
-    const { width, height } = sourceSize(source);
-    const cover = Math.max(500 / width, 500 / height);
-    const w = width * cover;
-    const h = height * cover;
-    const image = isAnimated(source) ? frameAt(source, elapsed * 1000) : source;
-    ctx.drawImage(image, -w / 2, -h / 2, w, h);
-  }
-  ctx.restore();
-}
-
 function paintPower(ctx: CanvasRenderingContext2D, power: number, max: number, time: number) {
   const x = 900;
   const y = 420;
@@ -318,7 +457,8 @@ function paintDerrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
   ctx.restore();
 }
 
-function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {
+function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null, x = 84) {
+  // Com narrador, o avatar ocupa a esquerda do rodapé e o texto anda para a direita.
   round(ctx, 48, 1688, 984, 176, 32);
   ctx.fillStyle = "rgba(10,8,7,0.88)";
   ctx.fill();
@@ -327,10 +467,10 @@ function paintFooter(ctx: CanvasRenderingContext2D, footer: string | null) {
   ctx.textAlign = "left";
   ctx.fillStyle = "#e39b45";
   ctx.font = "700 22px Inter";
-  ctx.fillText("ÚLTIMO ATRIBUTO SORTEADO", 84, 1752);
+  ctx.fillText("ÚLTIMO ATRIBUTO SORTEADO", x, 1752);
   ctx.fillStyle = "#fff8ee";
-  ctx.font = `700 ${fit(ctx, footer ?? "Aguardando o primeiro sorteio", "Inter", 900, 34, 22) || 22}px Inter`;
-  ctx.fillText(footer ?? "Aguardando o primeiro sorteio", 84, 1808);
+  ctx.font = `700 ${fit(ctx, footer ?? "Aguardando o primeiro sorteio", "Inter", 984 - x, 34, 22) || 22}px Inter`;
+  ctx.fillText(footer ?? "Aguardando o primeiro sorteio", x, 1808);
 }
 
 function paintPips(ctx: CanvasRenderingContext2D, total: number, active: number) {
@@ -401,7 +541,7 @@ function paintRevelacao(
   sim: Simulation,
   progress: number,
   elapsed: number,
-  images: Map<string, MemeSource>,
+  images: Map<string, Midia>,
 ) {
   if (!sim.revelacao) return;
   const theme = roleta.tema ?? "ANIME";

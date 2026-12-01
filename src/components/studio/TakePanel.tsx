@@ -1,23 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Clapperboard, Copy, Dices, ImagePlus, Play, Trash2, X } from "lucide-react";
-import { api, toFaixa, toMeme, toRoleta, type ApiFaixa, type ApiMeme, type ApiRoleta } from "@/lib/api";
-import { formatPeso, simular, textoRevelacao } from "@/lib/roulette/engine";
-import type { OpcoesTake, Simulation } from "@/lib/roulette/types";
+import { Clapperboard, Copy, Dices, ImagePlus, Mic, Play, RefreshCw, Trash2, Wand2, X } from "lucide-react";
+import { api, toFaixa, toRoleta, type ApiFaixa, type ApiRoleta, type ApiTake } from "@/lib/api";
+import { assinaturaTake, formatPeso, simular, textoRevelacao, tituloCurto } from "@/lib/roulette/engine";
+import { EMOCOES, type Emocao, type FalaNarracao, type Narracao, type OpcoesTake, type Simulation } from "@/lib/roulette/types";
 import { RouletteStage, unlockAudio } from "@/components/wheel/RouletteStage";
 
-export type Take = { seed: number; opcoes: OpcoesTake };
+export type Take = { seed: number; opcoes: OpcoesTake; takeId?: string | null };
 
 const novaSeed = () => Math.floor(Math.random() * 1_000_000_000);
 
 /**
- * Prévia de um take: mostra na hora o que a seed vai sortear, deixa trocar qualquer resultado
- * (e o meme de cada roleta), anexar a imagem da revelação e só então gravar o MP4 idêntico.
+ * Prévia de um take: mostra na hora o que a seed vai sortear, deixa trocar qualquer resultado,
+ * escrever a narração, anexar a imagem da revelação e só então gravar o MP4 idêntico.
  */
 export function TakePanel({
   roleta,
-  memes,
   faixas,
   curva,
   gravando,
@@ -25,7 +24,6 @@ export function TakePanel({
   onRecord,
 }: {
   roleta: ApiRoleta;
-  memes: ApiMeme[];
   faixas: ApiFaixa[];
   curva: number;
   gravando: boolean;
@@ -33,27 +31,43 @@ export function TakePanel({
   onRecord: (take: Take) => void;
 }) {
   const modelo = useMemo(() => toRoleta(roleta, curva), [roleta, curva]);
-  const memeModels = useMemo(() => memes.map(toMeme), [memes]);
   const faixaModels = useMemo(() => faixas.map(toFaixa), [faixas]);
   const [seed, setSeed] = useState(novaSeed);
   const [forcados, setForcados] = useState<Record<string, string>>({});
-  const [memesForcados, setMemesForcados] = useState<Record<string, string>>({});
   const [imagem, setImagem] = useState<string | null>(null);
   const [tocando, setTocando] = useState(0);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const opcoes = useMemo<OpcoesTake>(() => ({ forcados, memesForcados, imagemFinalUrl: imagem }), [forcados, memesForcados, imagem]);
+  const [narracao, setNarracao] = useState<Narracao | null>(null);
+  const [takeId, setTakeId] = useState<string | null>(null);
+  const assinatura = assinaturaTake(seed, { forcados });
+  // Um roteiro escrito para outro resultado não entra no vídeo (fica marcado como desatualizado).
+  const narracaoValida = narracao && narracao.assinatura === assinatura && narracao.narradorId === modelo.narrador?.id ? narracao : null;
+  const opcoes = useMemo<OpcoesTake>(
+    () => ({ forcados, imagemFinalUrl: imagem, narracao: narracaoValida }),
+    [forcados, imagem, narracaoValida],
+  );
+
+  /** Salva (ou atualiza) o take no banco: o roteiro, as vozes e o render trabalham sobre ele. */
+  async function salvarTake(narracaoParaSalvar: Narracao | null = narracaoValida) {
+    const corpo = JSON.stringify({ seed, forcados, imagem_final_url: imagem, narracao: narracaoParaSalvar });
+    const data = takeId
+      ? await api<{ take: ApiTake }>(`/api/v1/takes/${takeId}`, { method: "PUT", body: corpo })
+      : await api<{ take: ApiTake }>(`/api/v1/roulettes/${roleta.id}/takes`, { method: "POST", body: corpo });
+    setTakeId(data.take.id);
+    return data.take;
+  }
   const resultado = useMemo<{ sim: Simulation | null; erro: string | null }>(() => {
     try {
-      return { sim: simular(modelo, memeModels, seed, faixaModels, opcoes), erro: null };
+      return { sim: simular(modelo, seed, faixaModels, opcoes), erro: null };
     } catch (error) {
       return { sim: null, erro: error instanceof Error ? error.message : "Falha ao sortear." };
     }
-  }, [modelo, memeModels, faixaModels, seed, opcoes]);
+  }, [modelo, faixaModels, seed, opcoes]);
   const sim = resultado.sim;
   const prompt = sim && modelo.revelacaoAtiva ? textoRevelacao(modelo, sim.hits) : "";
-  const fixados = Object.keys(forcados).length + Object.keys(memesForcados).length;
+  const fixados = Object.keys(forcados).length;
 
   function trocar<T extends Record<string, string>>(mapa: T, chave: string, valor: string) {
     const proximo: Record<string, string> = { ...mapa };
@@ -64,8 +78,6 @@ export function TakePanel({
 
   function escolherItem(categoriaId: string, itemId: string) {
     setForcados((atual) => trocar(atual, categoriaId, itemId));
-    // O meme fixado pertencia ao item anterior; volta ao sorteio.
-    setMemesForcados((atual) => trocar(atual, categoriaId, ""));
     setTocando(0);
   }
 
@@ -104,7 +116,6 @@ export function TakePanel({
           <RouletteStage
             key={tocando}
             roleta={modelo}
-            memes={memeModels}
             faixas={faixaModels}
             seed={seed}
             opcoes={opcoes}
@@ -141,7 +152,7 @@ export function TakePanel({
               <Dices size={16} /> Sortear de novo
             </button>
             {fixados > 0 && (
-              <button className="rounded-xl border border-line px-3 py-2 text-sm text-mist" onClick={() => { setForcados({}); setMemesForcados({}); setTocando(0); }}>
+              <button className="rounded-xl border border-line px-3 py-2 text-sm text-mist" onClick={() => { setForcados({}); setTocando(0); }}>
                 Limpar escolhas ({fixados})
               </button>
             )}
@@ -154,7 +165,6 @@ export function TakePanel({
               <ul className="space-y-2">
                 {sim.hits.map((hit) => {
                   const categoria = hit.categoria;
-                  const pool = hit.item.memeTag ? memeModels.filter((meme) => meme.tags.includes(hit.item.memeTag!)) : [];
                   const fixo = Boolean(forcados[categoria.id]);
                   return (
                     <li key={categoria.id} className={`rounded-xl border px-3 py-2 ${fixo ? "border-ember" : "border-line"}`}>
@@ -172,16 +182,7 @@ export function TakePanel({
                           <option key={item.id} value={item.id}>📌 {item.nome} ({(item.proporcao * 100).toFixed(1)}%)</option>
                         ))}
                       </select>
-                      {pool.length > 0 && (
-                        <select
-                          className="mt-1 w-full rounded-lg border border-line bg-ink px-2 py-1.5 text-xs text-mist"
-                          value={memesForcados[categoria.id] ?? ""}
-                          onChange={(event) => { setMemesForcados((atual) => trocar(atual, categoria.id, event.target.value)); setTocando(0); }}
-                        >
-                          <option value="">🎲 Meme sorteado · {memesForcados[categoria.id] ? "desligado" : hit.meme?.titulo ?? "nenhum"}</option>
-                          {pool.map((meme) => <option key={meme.id} value={meme.id}>😂 {meme.titulo}</option>)}
-                        </select>
-                      )}
+                      {hit.item.descricao && <p className="mt-1 text-xs text-mist">{hit.item.descricao}</p>}
                     </li>
                   );
                 })}
@@ -191,6 +192,22 @@ export function TakePanel({
                 Rank <b>{sim.rank}</b> · poder {formatPeso(sim.poderTotal)} · {sim.duracaoExata.toFixed(1)}s
                 {sim.faixa ? ` · música ${sim.faixa.nome}` : ""}
               </p>
+
+              {modelo.narrador ? (
+                <SecaoNarracao
+                  narradorId={modelo.narrador.id}
+                  narradorNome={modelo.narrador.nome}
+                  vozPropria={Boolean(modelo.narrador.vozRefUrl) || modelo.narrador.motorVoz === "emocao" || modelo.narrador.motorVoz === "gemini"}
+                  sim={sim}
+                  narracao={narracao}
+                  desatualizada={Boolean(narracao && !narracaoValida)}
+                  onNarracao={(nova) => { setNarracao(nova); setTocando(0); }}
+                  salvarTake={salvarTake}
+                  aviso={setAviso}
+                />
+              ) : (
+                <p className="text-xs text-mist">Escolha um narrador no formulário da roleta para ter voz, legenda e reações.</p>
+              )}
 
               {modelo.revelacaoAtiva ? (
                 <div className="space-y-2 rounded-xl border border-line p-3">
@@ -247,13 +264,172 @@ export function TakePanel({
             <button
               disabled={!sim || gravando}
               className="flex items-center gap-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink disabled:opacity-50"
-              onClick={() => onRecord({ seed, opcoes })}
+              onClick={async () => {
+                try {
+                  const salvo = narracaoValida ? await salvarTake(narracaoValida) : null;
+                  onRecord({ seed, opcoes, takeId: salvo?.id ?? null });
+                } catch (error) {
+                  setAviso(error instanceof Error ? error.message : "Falha ao salvar o take.");
+                }
+              }}
             >
               <Clapperboard size={16} /> {gravando ? "Gravando…" : "Gravar este take (MP4)"}
             </button>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const ROTULO_MOMENTO: Record<FalaNarracao["momento"], string> = { abertura: "Abertura", antecipacao: "Antecipação", reacao: "Reação", final: "Final" };
+
+function SecaoNarracao({
+  narradorId,
+  narradorNome,
+  vozPropria,
+  sim,
+  narracao,
+  desatualizada,
+  onNarracao,
+  salvarTake,
+  aviso,
+}: {
+  narradorId: string;
+  narradorNome: string;
+  vozPropria: boolean;
+  sim: Simulation;
+  narracao: Narracao | null;
+  desatualizada: boolean;
+  onNarracao: (narracao: Narracao | null) => void;
+  salvarTake: (narracao?: Narracao | null) => Promise<ApiTake>;
+  aviso: (texto: string | null) => void;
+}) {
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [progresso, setProgresso] = useState<{ valor: number; texto: string } | null>(null);
+
+  function titulo(fala: FalaNarracao) {
+    if (fala.index === undefined) return ROTULO_MOMENTO[fala.momento];
+    const hit = sim.hits[fala.index];
+    return `${ROTULO_MOMENTO[fala.momento]} · ${hit ? tituloCurto(hit.categoria.titulo) : `giro ${fala.index + 1}`}`;
+  }
+
+  function editar(index: number, patch: Partial<FalaNarracao>) {
+    if (!narracao) return;
+    const falas = narracao.falas.map((fala, i) => {
+      if (i !== index) return fala;
+      // Texto novo pede voz nova.
+      const limpar = patch.texto !== undefined && patch.texto !== fala.texto;
+      return { ...fala, ...patch, ...(limpar ? { audioUrl: null, duracaoMs: null, envelope: null, boca: null } : {}) };
+    });
+    onNarracao({ ...narracao, falas });
+  }
+
+  async function gerarRoteiro(refazer?: Pick<FalaNarracao, "momento" | "index">) {
+    setOcupado(refazer ? `${refazer.momento}-${refazer.index ?? ""}` : "roteiro");
+    aviso(refazer ? null : `${narradorNome} está assistindo o take e escrevendo as falas…`);
+    try {
+      const take = await salvarTake(refazer ? narracao : null);
+      const data = await api<{ take: ApiTake }>(`/api/v1/takes/${take.id}/script`, {
+        method: "POST",
+        body: JSON.stringify({ narrador_id: narradorId, ...(refazer ? { refazer, falas: narracao?.falas ?? [] } : {}) }),
+      });
+      onNarracao(data.take.narracao);
+      aviso(null);
+    } catch (error) {
+      aviso(error instanceof Error ? error.message : "Falha ao escrever o roteiro.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function gerarVozes() {
+    if (!narracao) return;
+    setOcupado("vozes");
+    aviso(null);
+    try {
+      const take = await salvarTake(narracao);
+      const response = await fetch(`/api/v1/takes/${take.id}/voices`, { method: "POST", headers: { Accept: "application/x-ndjson" } });
+      if (!response.ok || !response.body) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Falha ao gerar as vozes.");
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fim = false;
+      while (!fim) {
+        const pedaco = await reader.read();
+        fim = pedaco.done;
+        buffer += decoder.decode(pedaco.value ?? new Uint8Array(), { stream: !pedaco.done });
+        const linhas = buffer.split("\n");
+        buffer = linhas.pop() ?? "";
+        for (const linha of linhas) {
+          if (!linha.trim()) continue;
+          const evento = JSON.parse(linha) as { progress?: number; label?: string; error?: string; take?: ApiTake | null; segundos?: number };
+          if (evento.error) throw new Error(evento.error);
+          if (typeof evento.progress === "number") setProgresso({ valor: evento.progress, texto: `${evento.label ?? ""}${evento.segundos ? ` · última em ${Math.round(evento.segundos)} s` : ""}` });
+          if (evento.take?.narracao) onNarracao(evento.take.narracao);
+        }
+      }
+    } catch (error) {
+      aviso(error instanceof Error ? error.message : "Falha ao gerar as vozes.");
+    } finally {
+      setOcupado(null);
+      setProgresso(null);
+    }
+  }
+
+  const semVoz = narracao?.falas.filter((fala) => fala.texto.trim() && !fala.audioUrl).length ?? 0;
+
+  return (
+    <div className="space-y-2 rounded-xl border border-ember/40 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold"><Mic size={14} className="mr-1 inline" /> Narração · {narradorNome}</p>
+        <button disabled={Boolean(ocupado)} onClick={() => void gerarRoteiro()} className="flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50">
+          <Wand2 size={14} /> {ocupado === "roteiro" ? "Escrevendo…" : narracao ? "Reescrever roteiro" : "Gerar roteiro"}
+        </button>
+      </div>
+      {desatualizada && <p className="rounded-lg bg-amber-500/15 px-2 py-1 text-xs text-amber-200">O resultado mudou depois do roteiro. Gere de novo para o narrador reagir a este take.</p>}
+      {!narracao && <p className="text-xs text-mist">O Claude assiste o take inteiro (já sabendo o que vai sair) e escreve abertura, antecipação e reação para cada giro, e o final.</p>}
+      {narracao && (
+        <ul className="space-y-1.5">
+          {narracao.falas.map((fala, index) => {
+            const chave = `${fala.momento}-${fala.index ?? ""}`;
+            return (
+              <li key={chave} className="rounded-lg bg-ink p-2">
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs text-mist">
+                  <span>{titulo(fala)}</span>
+                  <span className="flex items-center gap-1">
+                    <select className="rounded border border-line bg-panel px-1 py-0.5 text-xs" value={fala.emocao} onChange={(e) => editar(index, { emocao: e.target.value as Emocao })}>
+                      {EMOCOES.map((emocao) => <option key={emocao} value={emocao}>{emocao}</option>)}
+                    </select>
+                    <button title="Reescrever só esta fala" disabled={Boolean(ocupado)} onClick={() => void gerarRoteiro({ momento: fala.momento, index: fala.index })} className="rounded border border-line p-1 disabled:opacity-40">
+                      <RefreshCw size={11} className={ocupado === chave ? "animate-spin" : ""} />
+                    </button>
+                    {fala.audioUrl && <button title="Ouvir" onClick={() => void new Audio(fala.audioUrl!).play()} className="rounded border border-line p-1"><Play size={11} /></button>}
+                  </span>
+                </div>
+                <textarea rows={2} maxLength={400} className="w-full resize-y rounded border border-line bg-panel px-2 py-1 text-sm" value={fala.texto} onChange={(e) => editar(index, { texto: e.target.value })} />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {narracao && (
+        <div className="space-y-1">
+          <button disabled={Boolean(ocupado)} onClick={() => void gerarVozes()} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5 text-sm disabled:opacity-50">
+            <Mic size={14} /> {ocupado === "vozes" ? "Gerando vozes…" : semVoz ? `Gerar vozes (${semVoz} falas)` : "Atualizar vozes"}
+          </button>
+          {!vozPropria && <p className="text-xs text-mist">Usando a voz padrão (rápida, para testar). Grave a sua na aba Narrador e clique aqui de novo para refazer as falas com ela.</p>}
+          {progresso && (
+            <div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-ink"><div className="h-full bg-ember transition-[width]" style={{ width: `${Math.round(progresso.valor * 100)}%` }} /></div>
+              <p className="mt-1 text-xs text-mist">{progresso.texto}</p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

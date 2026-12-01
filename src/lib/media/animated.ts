@@ -3,7 +3,7 @@
  *
  * Um <img> com GIF anima no relógio do navegador, então a gravação quadro a quadro
  * pegaria sempre o mesmo quadro. Aqui o GIF é decodificado inteiro com ImageDecoder
- * (WebCodecs, presente no Chromium) e o quadro é escolhido pelo tempo do meme na tela,
+ * (WebCodecs, presente no Chromium) e o quadro é escolhido pelo tempo da imagem na tela,
  * o mesmo no teste ao vivo e no MP4.
  */
 
@@ -17,13 +17,13 @@ export type AnimatedImage = {
   height: number;
 };
 
-export type MemeSource = CanvasImageSource | AnimatedImage;
+export type Midia = CanvasImageSource | AnimatedImage;
 
 /** GIFs que marcam 0 ou 10 ms por quadro tocam a 10 fps nos navegadores. */
 const QUADRO_MINIMO_MS = 20;
 const QUADRO_PADRAO_MS = 100;
 
-export function isAnimated(source: MemeSource | undefined): source is AnimatedImage {
+export function isAnimated(source: Midia | undefined): source is AnimatedImage {
   return Boolean(source && (source as AnimatedImage).kind === "animated");
 }
 
@@ -75,7 +75,7 @@ export function frameAt(anim: AnimatedImage, elapsedMs: number) {
   return anim.frames[frameIndexAt(anim.ends, anim.total, elapsedMs)];
 }
 
-export function sourceSize(source: MemeSource): { width: number; height: number } {
+export function sourceSize(source: Midia): { width: number; height: number } {
   if (isAnimated(source)) return { width: source.width, height: source.height };
   if (typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement) {
     return { width: source.videoWidth || 1, height: source.videoHeight || 1 };

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { AudioManager } from "@/lib/audio/manager";
 import { simular } from "@/lib/roulette/engine";
-import type { FaixaModel, MemeModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
+import type { FaixaModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
 import { FRAME_H, FRAME_W, paintFrame } from "@/components/wheel/paint";
+import { carregarAvatar3d, type Avatar3d } from "@/components/wheel/avatar3d";
 import { FONT_OPTIONS } from "@/lib/fonts";
-import { decodeAnimated, isAnimated, type MemeSource } from "@/lib/media/animated";
+import { decodeAnimated, isAnimated, type Midia } from "@/lib/media/animated";
 
 let sharedAudio: AudioContext | null = null;
 
@@ -19,7 +20,6 @@ export function unlockAudio() {
 
 type Props = {
   roleta: RoletaModel;
-  memes: MemeModel[];
   faixas?: FaixaModel[];
   seed: number;
   /** Resultados forçados e imagem da revelação do take. */
@@ -31,13 +31,10 @@ type Props = {
 
 const SEM_OPCOES: OpcoesTake = {};
 
-export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_OPCOES, mode = "play", autoPlay = false, className }: Props) {
+export function RouletteStage({ roleta, faixas = [], seed, opcoes = SEM_OPCOES, mode = "play", autoPlay = false, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const imagesRef = useRef<Map<string, MemeSource>>(new Map());
-  const skipRef = useRef(0);
-  const clockRef = useRef(0);
+  const imagesRef = useRef<Map<string, Midia>>(new Map());
   const managerRef = useRef<AudioManager | null>(null);
-  const [skippable, setSkippable] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -50,31 +47,39 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_O
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let cancel = false;
     let frame = 0;
-    skipRef.current = 0;
-    const sim = simular(roleta, memes, seed, faixas, opcoes);
+    let avatar: Avatar3d | null = null;
+    const sim = simular(roleta, seed, faixas, opcoes);
     const draw = (time: number) => {
       if (cancel) return;
-      paintFrame(ctx, roleta, sim, time, imagesRef.current);
+      paintFrame(ctx, roleta, sim, time, imagesRef.current, avatar);
     };
     const boot = async () => {
       await Promise.all(FONT_OPTIONS.map((font) => document.fonts.load(font.load)));
       liberar(imagesRef.current);
-      // Só os memes sorteados: decodificar todos os GIFs do catálogo pesaria na memória.
-      const usados = [...new Map(sim.hits.flatMap((hit) => (hit.meme ? [[hit.meme.arquivoUrl, hit.meme] as const] : []))).values()];
-      if (sim.revelacao) {
-        const url = sim.revelacao.url;
-        usados.push({ id: "revelacao", titulo: "Revelação", arquivoUrl: url, tipoMidia: /\.gif($|\?)/i.test(url) ? "GIF" : "IMAGE", tags: [], audioUrl: null, defaultDurationMs: 0, audioDurationMs: null });
-      }
-      const carregadas = await loadImages(usados);
+      // Imagens do avatar do narrador (uma por emoção) e da revelação final.
+      const urlsImagens = [...Object.values(roleta.narrador?.avatar ?? {}), sim.revelacao?.url].filter((url): url is string => Boolean(url));
+      const carregadas = await loadImages([...new Set(urlsImagens)]);
       if (cancel) {
         liberar(carregadas);
         return;
       }
       imagesRef.current = carregadas;
+      if (roleta.narrador?.modelo3dUrl) {
+        // Modelo com defeito não impede o vídeo: cai nas imagens por emoção.
+        const carregado = await carregarAvatar3d(roleta.narrador.modelo3dUrl, mode === "record" ? 15 : 0).catch((error: unknown) => {
+          console.warn("Avatar 3D não carregou:", error);
+          return null;
+        });
+        if (cancel) {
+          carregado?.liberar();
+          return;
+        }
+        avatar = carregado;
+      }
       if (cancel) return;
       draw(0);
       if (mode === "record") {
-        window.__forge = { ready: true, duration: sim.duracaoExata, renderFrame: (time: number) => draw(time) };
+        window.__forge = { ready: true, duration: sim.duracaoExata, renderFrame: draw };
         return;
       }
       if (!autoPlay) return;
@@ -83,19 +88,16 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_O
       const manager = new AudioManager(audio, roleta.estiloTick, roleta.estiloSelecao);
       const selections = sim.phases.flatMap((phase) => (phase.kind === "spin" ? [phase.t1] : phase.kind === "revelacao" ? [phase.t0] : []));
       managerRef.current = manager;
-      const urls = [sim.faixa?.arquivoUrl, ...sim.hits.map((hit) => hit.meme?.audioUrl)].filter((url): url is string => Boolean(url));
+      const urls = [sim.faixa?.arquivoUrl, ...sim.falas.map((cue) => cue.fala.audioUrl)].filter((url): url is string => Boolean(url));
       await Promise.all(urls.map((url) => manager.load(url)));
       if (cancel) return;
       manager.startBgm(sim.faixa?.arquivoUrl ?? null);
       const start = audio.currentTime;
       const loop = () => {
         if (cancel) return;
-        const time = Math.max(0, audio.currentTime - start + skipRef.current);
-        clockRef.current = time;
+        const time = Math.max(0, audio.currentTime - start);
         draw(time);
-        const memePhase = sim.phases.find((phase) => phase.kind === "meme" && time >= phase.t0 && time < phase.t1);
-        const meme = memePhase && memePhase.kind === "meme" ? sim.hits[memePhase.index]?.meme : null;
-        setSkippable((current) => (current === Boolean(meme) ? current : Boolean(meme)));
+        const falaAtiva = sim.falas.find((cue) => time >= cue.t0 && time < cue.t0 + cue.duracao);
         manager.update(
           time,
           sim.duracaoExata,
@@ -103,10 +105,10 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_O
           roleta.fadeInSegundos,
           roleta.fadeOutSegundos,
           sim.ticks,
-          meme ? { key: `${memePhase?.t0}`, url: meme.audioUrl } : null,
           roleta.volumeTick,
           selections,
           roleta.volumeSelecao,
+          falaAtiva ? { key: `fala-${falaAtiva.t0}`, url: falaAtiva.fala.audioUrl ?? null } : null,
         );
         if (time < sim.duracaoExata) frame = requestAnimationFrame(loop);
         else manager.stop();
@@ -117,67 +119,31 @@ export function RouletteStage({ roleta, memes, faixas = [], seed, opcoes = SEM_O
     return () => {
       cancel = true;
       cancelAnimationFrame(frame);
+      avatar?.liberar();
       managerRef.current?.stop();
       if (mode === "record") delete window.__forge;
     };
-  }, [roleta, memes, faixas, seed, opcoes, mode, autoPlay]);
+  }, [roleta, faixas, seed, opcoes, mode, autoPlay]);
 
-  const canvas = (
-    <canvas ref={canvasRef} id="forge-canvas" width={FRAME_W} height={FRAME_H} className={className} />
-  );
-  if (mode === "record") return canvas;
-  return (
-    <div className="relative">
-      {canvas}
-      {skippable && (
-        <button
-          type="button"
-          className="absolute bottom-[8%] left-1/2 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink"
-          onClick={() => {
-            const time = clockRef.current;
-            const sim = simular(roleta, memes, seed, faixas, opcoes);
-            const live = sim.phases.find((entry) => entry.kind === "meme" && time >= entry.t0 && time < entry.t1);
-            if (!live) return;
-            skipRef.current += live.t1 - time;
-            managerRef.current?.stopMeme();
-            setSkippable(false);
-          }}
-        >
-          Pular meme
-        </button>
-      )}
-    </div>
-  );
+  return <canvas ref={canvasRef} id="forge-canvas" width={FRAME_W} height={FRAME_H} className={className} />;
 }
 
-function liberar(map: Map<string, MemeSource>) {
+function liberar(map: Map<string, Midia>) {
   for (const source of map.values()) {
     if (isAnimated(source)) source.frames.forEach((frame) => frame.close());
   }
   map.clear();
 }
 
-async function loadImages(memes: MemeModel[]) {
-  const map = new Map<string, MemeSource>();
+async function loadImages(urls: string[]) {
+  const map = new Map<string, Midia>();
   await Promise.all(
-    memes.map(async (meme) => {
-      if (meme.tipoMidia === "VIDEO") {
-        const video = document.createElement("video");
-        video.src = meme.arquivoUrl;
-        video.muted = true;
-        video.playsInline = true;
-        await new Promise<void>((resolve) => {
-          video.onloadeddata = () => resolve();
-          video.onerror = () => resolve();
-        });
-        map.set(meme.arquivoUrl, video);
-        return;
-      }
-      if (meme.tipoMidia === "GIF") {
+    urls.map(async (url) => {
+      if (/\.gif($|\?)/i.test(url)) {
         try {
-          const anim = await decodeAnimated(meme.arquivoUrl);
+          const anim = await decodeAnimated(url);
           if (anim) {
-            map.set(meme.arquivoUrl, anim);
+            map.set(url, anim);
             return;
           }
         } catch {
@@ -185,12 +151,12 @@ async function loadImages(memes: MemeModel[]) {
         }
       }
       const image = new Image();
-      image.src = meme.arquivoUrl;
+      image.src = url;
       try {
         await image.decode();
-        map.set(meme.arquivoUrl, image);
+        map.set(url, image);
       } catch {
-        /* meme ausente não interrompe o giro */
+        /* imagem ausente não interrompe o giro */
       }
     }),
   );

@@ -7,17 +7,18 @@ import { chromium } from "playwright";
 import ffmpegStatic from "ffmpeg-static";
 import { timelineWav } from "../src/lib/audio/wav";
 import { simular } from "../src/lib/roulette/engine";
-import { toFaixa, toMeme, toRoleta, type ApiFaixa, type ApiMeme, type ApiRoleta } from "../src/lib/api";
+import { opcoesDoTakeApi, toFaixa, toRoleta, type ApiFaixa, type ApiRoleta, type ApiTake } from "../src/lib/api";
 import { opcoesDaQuery, queryDoTake } from "../src/lib/roulette/take";
 
 const args = readArgs(process.argv.slice(2));
 const base = args.base ?? "http://localhost:3000";
 const id = required(args.id, "--id");
-const seed = Number(required(args.seed, "--seed"));
+let seed = Number(args.seed ?? "1");
 const fps = Number(args.fps ?? "30");
 const out = required(args.out, "--out");
-// Mesmo formato da query do render-view: --forcar cat:item,... --memes cat:meme,... --final /uploads/x.png
-const opcoes = opcoesDaQuery((chave) => args[chave]);
+// Mesmo formato da query do render-view: --forcar cat:item,... --final /uploads/x.png
+// ou --take <id>, que traz seed, escolhas e narração do banco.
+let opcoes = opcoesDaQuery((chave) => args[chave]);
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.stack ?? error.message : error);
@@ -27,26 +28,34 @@ main().catch((error) => {
 async function main() {
 const payload = await fetch(`${base}/api/v1/roulettes/${id}`).then(async (response) => {
   if (!response.ok) throw new Error(await response.text());
-  return response.json() as Promise<{ roleta: ApiRoleta; memes: ApiMeme[]; faixas?: ApiFaixa[]; curva_chance?: number }>;
+  return response.json() as Promise<{ roleta: ApiRoleta; faixas?: ApiFaixa[]; curva_chance?: number }>;
 });
 
+if (args.take) {
+  const data = await fetch(`${base}/api/v1/takes/${args.take}`).then(async (response) => {
+    if (!response.ok) throw new Error(await response.text());
+    return response.json() as Promise<{ take: ApiTake }>;
+  });
+  seed = data.take.seed;
+  opcoes = opcoesDoTakeApi(data.take);
+}
+if (!Number.isFinite(seed)) throw new Error("Informe --seed ou --take");
 const roleta = toRoleta(payload.roleta, payload.curva_chance ?? 50);
-const memes = payload.memes.map(toMeme);
 const faixas = (payload.faixas ?? []).map(toFaixa);
-const sim = simular(roleta, memes, seed, faixas, opcoes);
+const sim = simular(roleta, seed, faixas, opcoes);
 const frames = Math.max(1, Math.ceil(sim.duracaoExata * fps - 1e-6));
 const videoDuration = frames / fps;
 const temp = await mkdtemp(path.join(tmpdir(), "forge-"));
 
 const browser = await chromium.launch({
   headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-background-timer-throttling"],
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-background-timer-throttling", "--enable-unsafe-swiftshader", "--disable-gpu-compositing", "--disable-accelerated-2d-canvas"],
 });
 
 try {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
-  await page.goto(`${base}/render-view/${id}?${queryDoTake(seed, opcoes)}`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => window.__forge?.ready === true, undefined, { timeout: 30000 });
+  await page.goto(`${base}/render-view/${id}?${args.take ? `take=${encodeURIComponent(args.take)}` : queryDoTake(seed, opcoes)}`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => window.__forge?.ready === true, undefined, { timeout: 90000 });
   for (let frame = 0; frame < frames; frame++) {
     const time = Math.min(sim.duracaoExata, frame / fps);
     await page.evaluate((value) => window.__forge?.renderFrame(value), time);
@@ -72,12 +81,9 @@ await runFfmpeg(muxArgs({
   volume: roleta.volumeMusica,
   fadeIn: roleta.fadeInSegundos,
   fadeOut: roleta.fadeOutSegundos,
-  memes: sim.phases.flatMap((phase) => {
-    if (phase.kind !== "meme" || !phase.memeId) return [];
-    const meme = memes.find((item) => item.id === phase.memeId);
-    if (!meme?.audioUrl) return [];
-    const file = publicFile(meme.audioUrl);
-    return file ? [{ file, start: phase.t0 }] : [];
+  falas: sim.falas.flatMap((cue) => {
+    const file = cue.fala.audioUrl ? publicFile(cue.fala.audioUrl) : null;
+    return file ? [{ file, start: cue.t0 }] : [];
   }),
 }));
 await rm(temp, { recursive: true, force: true });
@@ -111,7 +117,7 @@ function muxArgs(input: {
   volume: number;
   fadeIn: number;
   fadeOut: number;
-  memes: { file: string; start: number }[];
+  falas: { file: string; start: number }[];
 }) {
   const args = ["-y", "-framerate", String(input.fps), "-i", input.frames, "-i", input.ticks];
   const chains: string[] = [];
@@ -121,15 +127,28 @@ function muxArgs(input: {
     const fadeStart = Math.max(0, input.duration - fadeOut);
     chains.push(`[2:a]volume=${input.volume},afade=t=in:st=0:d=${Math.max(0.01, input.fadeIn)},afade=t=out:st=${fadeStart.toFixed(3)}:d=${Math.max(0.01, fadeOut)},atrim=0:${input.duration.toFixed(3)},asetpts=PTS-STARTPTS[bgm]`);
   }
-  input.memes.forEach((meme, index) => {
-    args.push("-i", meme.file);
+  // Voz do narrador: cada fala no seu instante, somadas numa trilha só.
+  input.falas.forEach((fala, index) => {
+    args.push("-i", fala.file);
     const inputIndex = 2 + (input.bgm ? 1 : 0) + index;
-    const delay = Math.round(meme.start * 1000);
-    chains.push(`[${inputIndex}:a]adelay=${delay}|${delay},apad,atrim=0:${input.duration.toFixed(3)}[m${index}]`);
+    const delay = Math.round(fala.start * 1000);
+    chains.push(`[${inputIndex}:a]aresample=44100,aformat=channel_layouts=stereo,adelay=${delay}|${delay},apad,atrim=0:${input.duration.toFixed(3)}[f${index}]`);
   });
+  const temVoz = input.falas.length > 0;
+  if (temVoz) {
+    const fontes = input.falas.map((_, index) => `[f${index}]`).join("");
+    chains.push(input.falas.length === 1 ? `${fontes}anull[vozbruta]` : `${fontes}amix=inputs=${input.falas.length}:duration=first:normalize=0[vozbruta]`);
+    if (input.bgm) {
+      // A música abaixa sozinha enquanto o narrador fala (ducking).
+      chains.push("[vozbruta]asplit=2[voz][vozsc]");
+      chains.push("[bgm][vozsc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450:makeup=1[bgmduck]");
+    } else {
+      chains.push("[vozbruta]anull[voz]");
+    }
+  }
   const graph = chains.length === 0
     ? "[1:a]anull[a]"
-    : `${chains.join(";")};${namedMix(input.bgm != null, input.memes.length)}`;
+    : `${chains.join(";")};${namedMix(input.bgm != null, temVoz)}`;
   args.push(
     "-filter_complex", graph,
     "-map", "0:v",
@@ -148,10 +167,10 @@ function muxArgs(input: {
   return args;
 }
 
-function namedMix(hasBgm: boolean, memeCount: number) {
+function namedMix(hasBgm: boolean, temVoz: boolean) {
   const sources = ["[1:a]"];
-  if (hasBgm) sources.push("[bgm]");
-  for (let i = 0; i < memeCount; i++) sources.push(`[m${i}]`);
+  if (hasBgm) sources.push(temVoz ? "[bgmduck]" : "[bgm]");
+  if (temVoz) sources.push("[voz]");
   return `${sources.join("")}amix=inputs=${sources.length}:duration=first:normalize=0:dropout_transition=0[a]`;
 }
 

@@ -3,42 +3,10 @@
   "info": {
     "title": "RouletteForge Studio API",
     "version": "3.0.0",
-    "description": "API para atributos, memes, simulação e renderização 1080x1920 de roletas verticais. As fatias são iguais. A chance cai com o peso, na curva global de 0 a 100, com teto de 50% e piso de 0,01%."
+    "description": "API para atributos, narradores, simulação e renderização 1080x1920 de roletas verticais. As fatias são iguais. A chance cai com o peso, na curva global de 0 a 100, com teto de 50% e piso de 0,01%."
   },
   "servers": [{ "url": "http://localhost:3000" }],
   "paths": {
-    "/api/v1/memes": {
-      "get": {
-        "operationId": "listMemes",
-        "summary": "Lista memes e a contagem por tag",
-        "parameters": [{ "name": "tag", "in": "query", "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Coleção de memes" } }
-      },
-      "post": {
-        "operationId": "createMeme",
-        "summary": "Cria um meme por JSON ou upload multipart",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": { "$ref": "#/components/schemas/MemeInput" },
-              "example": { "titulo": "Gato Triste", "arquivo_url": "/memes/gato-triste.svg", "tipo_midia": "IMAGE", "tags": ["triste"] }
-            }
-          }
-        },
-        "responses": { "201": { "description": "Meme criado" } }
-      },
-      "delete": {
-        "operationId": "deleteMeme",
-        "summary": "Remove um meme",
-        "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }],
-        "responses": { "200": { "description": "Removido" } }
-      }
-    },
-    "/api/v1/memes/{id}": {
-      "put": { "operationId": "updateMeme", "summary": "Atualiza um meme", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizado" } } },
-      "delete": { "operationId": "deleteMemeById", "summary": "Remove um meme pelo caminho", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removido" } } }
-    },
     "/api/v1/tracks": {
       "get": { "operationId": "listTracks", "summary": "Lista o catálogo de trilhas", "responses": { "200": { "description": "Faixas" } } },
       "post": { "operationId": "createTrack", "summary": "Cadastra uma faixa por URL ou upload", "responses": { "201": { "description": "Faixa criada" } } },
@@ -61,18 +29,34 @@
       "delete": { "operationId": "deleteRoulette", "summary": "Remove uma roleta", "parameters": [{ "name": "id", "in": "query", "schema": { "type": "string" } }], "responses": { "200": { "description": "Removida" } } }
     },
     "/api/v1/roulettes/{id}": {
-      "get": { "operationId": "getRoulette", "summary": "Detalhe da roleta e banco de memes", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Roleta" } } },
+      "get": { "operationId": "getRoulette", "summary": "Detalhe da roleta", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Roleta" } } },
       "put": { "operationId": "updateRouletteById", "summary": "Atualiza a roleta", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Atualizada" } } },
       "delete": { "operationId": "deleteRouletteById", "summary": "Remove a roleta", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Removida" } } }
     },
     "/api/v1/roulettes/{id}/simulate": {
       "post": {
         "operationId": "simulateRoulette",
-        "summary": "Sorteia a ficha, os memes e a duração exata",
+        "summary": "Sorteia a ficha e a duração exata",
         "parameters": [{ "$ref": "#/components/parameters/Id" }],
-        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" }, "forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> item_id que a roleta deve sortear" }, "memes_forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> meme_id exibido depois daquela roleta" }, "imagem_final_url": { "type": ["string", "null"], "description": "Imagem da cena de revelação (só aparece com revelacao_ativa)" } } } } } },
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" }, "forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> item_id que a roleta deve sortear" }, "imagem_final_url": { "type": ["string", "null"], "description": "Imagem da cena de revelação (só aparece com revelacao_ativa)" } } } } } },
         "responses": { "200": { "description": "Ficha sorteada" } }
       }
+    },
+    "/api/v1/narrators": {
+      "get": { "operationId": "listNarrators", "summary": "Lista os narradores", "responses": { "200": { "description": "Narradores" } } },
+      "post": { "operationId": "createNarrator", "summary": "Cria um narrador (nome, personalidade, voz de referência, avatar por emoção)", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["nome", "personalidade"], "properties": { "nome": { "type": "string" }, "personalidade": { "type": "string" }, "voz_ref_url": { "type": ["string", "null"] }, "voz_ref_texto": { "type": ["string", "null"] }, "avatar": { "type": "object", "additionalProperties": { "type": "string" }, "description": "emoção (neutro, hype, choque, rindo, triste, suspense) -> URL da imagem" } } } } } }, "responses": { "201": { "description": "Criado" } } }
+    },
+    "/api/v1/narrators/status": {
+      "get": { "operationId": "narratorStatus", "summary": "Diz se o servidor de voz está no ar e se há credencial do Claude", "responses": { "200": { "description": "Status" } } }
+    },
+    "/api/v1/roulettes/{id}/takes": {
+      "post": { "operationId": "createTake", "summary": "Salva um take (seed, escolhas e narração opcional)", "parameters": [{ "$ref": "#/components/parameters/Id" }], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["seed"], "properties": { "seed": { "type": "integer" }, "forcados": { "type": "object" }, "imagem_final_url": { "type": ["string", "null"] }, "narracao": { "type": ["object", "null"] } } } } } }, "responses": { "201": { "description": "Take salvo" } } }
+    },
+    "/api/v1/takes/{id}/script": {
+      "post": { "operationId": "writeTakeScript", "summary": "O Claude escreve as falas do narrador para o take (ou reescreve uma com `refazer`)", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "Take com a narração" } } }
+    },
+    "/api/v1/takes/{id}/voices": {
+      "post": { "operationId": "generateTakeVoices", "summary": "Gera a voz das falas sem áudio (NDJSON com progresso)", "parameters": [{ "$ref": "#/components/parameters/Id" }], "responses": { "200": { "description": "application/x-ndjson" } } }
     },
     "/api/v1/uploads": {
       "post": { "operationId": "uploadImage", "summary": "Envia a imagem da revelação de um take", "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } }, "required": ["file"] } } } }, "responses": { "201": { "description": "URL pública da imagem" } } }
@@ -83,7 +67,7 @@
         "summary": "Renderiza MP4 1080x1920 sem interação humana",
         "description": "Abre /render-view/{id} no Chromium headless, captura os quadros e muxa o áudio de ticks com FFmpeg. O JSON devolve o caminho absoluto em output/videos.",
         "parameters": [{ "$ref": "#/components/parameters/Id" }],
-        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" }, "fps": { "type": "integer", "minimum": 8, "maximum": 60, "default": 30 }, "forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> item_id que a roleta deve sortear" }, "memes_forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> meme_id exibido depois daquela roleta" }, "imagem_final_url": { "type": ["string", "null"], "description": "Imagem da cena de revelação (só aparece com revelacao_ativa)" } } } } } },
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "seed": { "type": "integer" }, "fps": { "type": "integer", "minimum": 8, "maximum": 60, "default": 30 }, "take_id": { "type": "string", "description": "Take salvo: seed, escolhas e narração vêm dele" }, "forcados": { "type": "object", "additionalProperties": { "type": "string" }, "description": "categoria_id -> item_id que a roleta deve sortear" }, "imagem_final_url": { "type": ["string", "null"], "description": "Imagem da cena de revelação (só aparece com revelacao_ativa)" } } } } } },
         "responses": { "200": { "description": "Caminho do MP4 e ficha usada na gravação" } }
       }
     },
@@ -99,30 +83,17 @@
       "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
     },
     "schemas": {
-      "MemeInput": {
-        "type": "object",
-        "required": ["titulo", "arquivo_url", "tipo_midia", "tags"],
-        "properties": {
-          "titulo": { "type": "string" },
-          "arquivo_url": { "type": "string" },
-          "tipo_midia": { "type": "string", "enum": ["IMAGE", "GIF", "VIDEO"] },
-          "tags": { "type": "array", "items": { "type": "string" } },
-          "audio_url": { "type": ["string", "null"] },
-          "default_duration_ms": { "type": "number", "default": 3500 },
-          "audio_duration_ms": { "type": ["number", "null"], "description": "Duração do áudio em milissegundos" }
-        }
-      },
       "ItemInput": {
         "type": "object",
         "required": ["nome", "cor_fundo", "cor_letra", "tipo_letra", "peso"],
         "properties": {
           "id": { "type": "string" },
-          "nome": { "type": "string" },
+          "nome": { "type": "string", "maxLength": 16 },
+          "descricao": { "type": "string", "maxLength": 300, "description": "Como o item é visualmente; entra no prompt de IA" },
           "cor_fundo": { "type": "string" },
           "cor_letra": { "type": "string" },
           "tipo_letra": { "type": "string" },
-          "peso": { "type": "number", "minimum": 2, "maximum": 1000 },
-          "meme_tag": { "type": ["string", "null"] }
+          "peso": { "type": "number", "minimum": 2, "maximum": 1000 }
         }
       },
       "AttributeInput": {
@@ -131,6 +102,7 @@
         "properties": {
           "id": { "type": "string" },
           "titulo": { "type": "string" },
+          "descricao": { "type": "string", "maxLength": 300, "description": "O que o atributo define" },
           "icone": { "type": "string" },
           "cor_destaque": { "type": "string" },
           "itens": { "type": "array", "items": { "$ref": "#/components/schemas/ItemInput" } }
@@ -142,10 +114,10 @@
         "properties": {
           "id": { "type": "string" },
           "nome_projeto": { "type": "string" },
+          "descricao": { "type": "string", "maxLength": 1000, "description": "Tema e contexto da roleta; entra no prompt de IA" },
           "cor_fundo_video": { "type": "string", "default": "#000000" },
           "cor_letra_global": { "type": "string", "default": "#FFFFFF" },
           "tempo_giro_segundos": { "type": "number", "default": 4.5 },
-          "tempo_meme_segundos": { "type": "number", "default": 0.7 },
           "tempo_transicao_segundos": { "type": "number", "default": 0.8 },
           "tempo_ficha_final_segundos": { "type": "number", "default": 4 },
           "tema": { "type": "string", "enum": ["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"], "default": "ANIME" },
@@ -158,9 +130,10 @@
           "volume_tick": { "type": "number", "default": 0.55 },
           "estilo_selecao": { "type": "string", "enum": ["IMPACTO", "FANFARRA", "CRISTAL", "HARPA", "CORO", "MOEDA", "SINO", "VITORIA", "MUDO"], "default": "IMPACTO" },
           "volume_selecao": { "type": "number", "default": 0.7 },
+          "narrador_id": { "type": ["string", "null"], "description": "Narrador da roleta: reage aos resultados com voz e legenda" },
           "revelacao_ativa": { "type": "boolean", "default": false },
           "titulo_revelacao": { "type": "string", "default": "E o resultado é…" },
-          "prompt_revelacao": { "type": ["string", "null"], "description": "Modelo do prompt de IA; {Categoria} vira o item sorteado" },
+          "prompt_revelacao": { "type": ["string", "null"], "description": "Modelo do prompt de IA: {Categoria} = item sorteado, {Categoria:descricao} = descrição do item, {roleta} = descrição da roleta, {ficha} = resultados descritos" },
           "tempo_revelacao_segundos": { "type": "number", "default": 4.5 },
           "gap_tick_segundos": { "type": "number", "default": 0.055 },
           "categoria_ids": { "type": "array", "items": { "type": "string" } }

@@ -7,36 +7,20 @@ import { FONT_OPTIONS } from "@/lib/fonts";
 import { LIMITE_ROTULO, coresSolidas } from "@/lib/color/shade";
 import { decorateItems } from "@/lib/roulette/engine";
 
-const TAGS = [
-  { value: "", label: "nenhum" },
-  { value: "comum", label: "comum" },
-  { value: "incomum", label: "incomum" },
-  { value: "lendario", label: "lendário" },
-  { value: "mitico", label: "mítico" },
-  { value: "aura", label: "aura" },
-  { value: "ego", label: "ego" },
-  { value: "engraçado", label: "engraçado" },
-  { value: "triste", label: "triste" },
-  { value: "surpreso", label: "surpreso" },
-  { value: "ansioso", label: "ansioso" },
-  { value: "sortudo", label: "sortudo" },
-  { value: "azarado", label: "azarado" },
-  { value: "epico", label: "épico" },
-];
-
 type DraftItem = {
   id?: string;
   nome: string;
+  descricao: string;
   cor_fundo: string;
   cor_letra: string;
   tipo_letra: string;
   peso: number;
-  meme_tag: string;
 };
 
 type Draft = {
   id?: string;
   titulo: string;
+  descricao: string;
   icone: string;
   cor_destaque: string;
   itens: DraftItem[];
@@ -44,11 +28,11 @@ type Draft = {
 
 const blankItem = (): DraftItem => ({
   nome: "Novo item",
+  descricao: "",
   cor_fundo: "#b45309",
   cor_letra: "#fff8ee",
   tipo_letra: "Inter",
   peso: 10,
-  meme_tag: "",
 });
 
 export function AttributesPanel({
@@ -93,7 +77,6 @@ export function AttributesPanel({
           corLetra: item.cor_letra,
           tipoLetra: item.tipo_letra,
           peso: Number(item.peso) || 0.0001,
-          memeTag: item.meme_tag || null,
         })),
         valorCurva,
       );
@@ -118,7 +101,7 @@ export function AttributesPanel({
     try {
       const payload = {
         ...draft,
-        itens: draft.itens.map((item) => ({ ...item, meme_tag: item.meme_tag || null, peso: Number(item.peso) })),
+        itens: draft.itens.map((item) => ({ ...item, peso: Number(item.peso) })),
       };
       if (draft.id) await api(`/api/v1/attributes/${draft.id}`, { method: "PUT", body: JSON.stringify(payload) });
       else {
@@ -190,7 +173,7 @@ export function AttributesPanel({
       <aside className="space-y-2">
         <button
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink"
-          onClick={() => setDraft({ titulo: "Nova categoria", icone: "✨", cor_destaque: "#e39b45", itens: [blankItem()] })}
+          onClick={() => setDraft({ titulo: "Nova categoria", descricao: "", icone: "✨", cor_destaque: "#e39b45", itens: [blankItem()] })}
         >
           <Plus size={16} /> Nova categoria
         </button>
@@ -221,16 +204,24 @@ export function AttributesPanel({
               </span>
             </label>
           </div>
+          <label className="mt-3 block text-sm text-mist">Descrição do atributo — o que ele define (entra no prompt da imagem de IA)
+            <textarea
+              maxLength={300}
+              placeholder="Ex.: A espécie jogável do personagem, que define aparência, tamanho e traços físicos."
+              className="mt-1 h-16 w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm"
+              value={draft.descricao}
+              onChange={(e) => setDraft({ ...draft, descricao: e.target.value })}
+            />
+          </label>
           <p className="mt-3 text-sm text-mist">Cada fatia usa uma cor sólida. A mesma cor entra no máximo duas vezes.</p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="text-mist">
                 <tr>
-                  <th className="pb-2">Item</th>
+                  <th className="pb-2">Item e descrição</th>
                   <th>Peso</th>
                   <th>Fatia</th>
                   <th>Fonte</th>
-                  <th>Meme</th>
                   <th>Chance</th>
                   <th>Ângulo</th>
                   <th />
@@ -244,6 +235,14 @@ export function AttributesPanel({
                     <tr key={item.id ?? index} className="border-t border-line">
                       <td className="py-2 pr-2">
                         <input maxLength={LIMITE_ROTULO} className="w-full rounded-lg border border-line bg-ink px-2 py-1" value={item.nome} onChange={(e) => patchItem(setDraft, index, { nome: [...e.target.value].slice(0, LIMITE_ROTULO).join("") })} />
+                        <textarea
+                          rows={1}
+                          maxLength={300}
+                          placeholder="Descrição visual (ex.: asas brancas de anjo com aura sagrada)"
+                          className="mt-1 w-full resize-y rounded-lg border border-line bg-ink px-2 py-1 text-xs text-mist"
+                          value={item.descricao}
+                          onChange={(e) => patchItem(setDraft, index, { descricao: e.target.value })}
+                        />
                       </td>
                       <td className="pr-2">
                         <input type="number" min={0.1} step={0.1} className="w-20 rounded-lg border border-line bg-ink px-2 py-1" value={item.peso} onChange={(e) => patchItem(setDraft, index, { peso: Number(e.target.value) })} />
@@ -259,11 +258,6 @@ export function AttributesPanel({
                       <td className="pr-2">
                         <select className="rounded-lg border border-line bg-ink px-2 py-1" value={item.tipo_letra} onChange={(e) => patchItem(setDraft, index, { tipo_letra: e.target.value })}>
                           {(FONT_OPTIONS.some((font) => font.name === item.tipo_letra) ? FONT_OPTIONS : [{ name: item.tipo_letra }, ...FONT_OPTIONS]).map((font) => <option key={font.name}>{font.name}</option>)}
-                        </select>
-                      </td>
-                      <td className="pr-2">
-                        <select className="rounded-lg border border-line bg-ink px-2 py-1" value={item.meme_tag} onChange={(e) => patchItem(setDraft, index, { meme_tag: e.target.value })}>
-                          {TAGS.map((tag) => <option key={tag.value || "nenhum"} value={tag.value}>{tag.label}</option>)}
                         </select>
                       </td>
                       <td className="pr-2 text-ember">{calc ? `${(calc.proporcao * 100).toFixed(2)}%` : "—"}</td>
@@ -302,16 +296,17 @@ function fromApi(categoria: ApiCategoria): Draft {
   return {
     id: categoria.id,
     titulo: categoria.titulo,
+    descricao: categoria.descricao ?? "",
     icone: categoria.icone,
     cor_destaque: categoria.cor_destaque,
     itens: categoria.itens.map((item) => ({
       id: item.id,
       nome: item.nome,
+      descricao: item.descricao ?? "",
       cor_fundo: item.cor_fundo,
       cor_letra: item.cor_letra,
       tipo_letra: item.tipo_letra,
       peso: item.peso,
-      meme_tag: item.meme_tag ?? "",
     })),
   };
 }

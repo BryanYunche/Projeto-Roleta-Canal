@@ -6,7 +6,7 @@ A interface fica em `http://localhost:3000`. A API está em `/api/v1`, descrita 
 
 ## O que o projeto faz
 
-Cada roleta é uma sequência de atributos. Um atributo, por exemplo **Anime · Classe**, tem vários valores com peso, cor, fonte e tag de meme. O vídeo gira um atributo por vez, para no valor sorteado, pode mostrar um meme da tag daquele valor e segue para o próximo. No fim aparece a ficha com o poder total e o rank.
+Cada roleta é uma sequência de atributos. Um atributo, por exemplo **D&D · Classe**, tem vários valores com peso, cor, fonte e descrição. O vídeo gira um atributo por vez, para no valor sorteado, o narrador reage com voz e legenda, e segue para o próximo. No fim aparece a ficha com o poder total e o rank.
 
 O desenho da roleta dá o mesmo espaço a cada valor, para todos os nomes caberem na tela. A chance continua ligada ao peso: o valor mais leve é o mais comum e o mais pesado é o mais raro.
 
@@ -20,17 +20,17 @@ npx playwright install chromium
 npm run dev
 ```
 
-Abra `http://localhost:3000`. O seed grava as trilhas, os memes, os 48 atributos e as quatro roletas **RPG**, **Mitologia**, **Desenho** e **Anime**. Rodar o seed de novo regrava esse catálogo a partir do código. Roletas com outro nome, criadas por você no painel, permanecem.
+Abra `http://localhost:3000`. O seed grava as trilhas, os narradores de exemplo, os 20 atributos e as roletas **D&D** e **Evolução**. Rodar o seed de novo regrava esse catálogo a partir do código. Roletas com outro nome, criadas por você no painel, permanecem.
 
 O Chromium do Playwright precisa estar no cache do usuário (`~/.cache/ms-playwright`). O comando `npx playwright install chromium` faz isso. Sem ele, **Gerar Vídeo** falha ao abrir o quadro.
 
 ## Como usar o painel
 
-O estúdio tem três abas.
+O estúdio tem três abas: Atributos, Narrador e Roletas.
 
 ### Atributos
 
-Aqui ficam as categorias e os valores. Cada valor tem nome (até 16 caracteres), peso de 2 a 1000, cor de fundo, cor da letra, fonte e tag de meme. Dentro de um atributo, a mesma cor sólida entra no máximo duas vezes.
+Aqui ficam as categorias e os valores. Cada valor tem nome (até 16 caracteres), peso de 2 a 1000, cor de fundo, cor da letra, fonte e descrição. Dentro de um atributo, a mesma cor sólida entra no máximo duas vezes.
 
 A **curva da sorte**, no topo da aba, vale para todos os atributos, para o teste e para o vídeo:
 
@@ -42,19 +42,28 @@ A **curva da sorte**, no topo da aba, vale para todos os atributos, para o teste
 
 A maior chance de um valor fica em 50%. A menor fica em 0,01%. O gráfico ao lado da barra mostra o atributo selecionado: cada barra é um valor e o comprimento é a chance dele.
 
-### Memes
+### Narrador
 
-Um meme é uma imagem, GIF ou vídeo com uma ou mais tags. Quando o valor sorteado tem a mesma tag, o vídeo sorteia um meme dessa tag. As tags de raridade são `comum`, `incomum`, `lendario`, `mitico`, `aura` e `ego`. As de reação são `engraçado`, `triste`, `surpreso` e `ansioso`.
+Um narrador é um personagem que assiste o take e reage: abre com um gancho, cria suspense enquanto cada roleta gira, reage ao resultado e fecha pedindo comentário. A fala aparece em legenda, com a voz clonada e um avatar que troca de expressão e balança com a voz.
 
-O seed cadastra 129 GIFs tirados das buscas de meme do Tenor (`https://tenor.com/pt-BR/search/meme-gifs` e buscas parecidas, como meme brasileiro, gato, cachorro, vergonha, susto, aura e sigma). Os arquivos ficam em `public/memes/tenor/` e a lista, com título, tags, duração e link de origem, em `src/lib/presets/memes.ts`. Cada tag de raridade tem de 13 a 27 GIFs.
+1. **Aba Narrador**: nome, personalidade (há três exemplos: Mestre Gorgo, Dra. Célula e Caos), a voz (grave 10 a 20 s lendo o texto sugerido, ou envie um áudio, e confira a transcrição palavra por palavra) e uma imagem de avatar por emoção (neutro, hype, choque, rindo, triste, suspense; cada uma tem um prompt pronto para gerar numa IA de imagem). Clone só a sua própria voz ou uma voz com autorização.
+2. **Formulário da roleta**: escolha o narrador.
+3. **Take**: **Gerar roteiro** chama o Claude (`claude-opus-5-5`), que recebe a personalidade, o tema da roleta e a ficha completa do take (com descrições, chance e raridade de cada resultado) e devolve as falas em JSON. Dá para editar qualquer fala, trocar a emoção ou reescrever só uma. **Gerar vozes** manda cada fala para o servidor de voz; o áudio fica em cache, então só falas novas ou editadas são geradas de novo. **Gravar este take** salva o take e grava o MP4 com voz, legenda, avatar e a música abaixando sob a voz.
 
-O GIF anima no teste e no MP4. O estúdio decodifica os quadros com `ImageDecoder` e escolhe o quadro pelo tempo do meme na tela, então a gravação quadro a quadro mostra a animação certa. O meme aparece sem título e sem borda. O GIF é recortado para preencher o quadro quadrado, sem esticar, e repete em loop se for mais curto que o tempo na tela. Ao subir um GIF no painel, escolha o tipo **GIF**.
+O roteiro precisa de `ANTHROPIC_API_KEY` no `.env` (ou `ant auth login`). A voz vem do **servidor de voz** em `scripts/voz/`, que usa o [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (modelo `0.6B-Base`, clonagem a partir de poucos segundos de áudio, fala português) num contêiner Docker:
 
-Cada meme do seed tem um efeito sonoro curto, de até 3 s, que toca no teste e entra na mixagem do MP4. São 100 sons do [MyInstants](https://www.myinstants.com) (vine boom, risada do El Risitas, violino triste, "Ai que burro", "É tetra" e outros), cortados, com fade-out e volume normalizado, em `public/memes/audio/`. Alguns memes dividem o mesmo som. São sons enviados por usuários e muitos são trechos de obras com direitos: use com o mesmo cuidado das músicas.
+```bash
+npm run voz:build   # uma vez: baixa PyTorch (CPU) e o qwen-tts (~3,4 GB)
+npm run voz         # sobe em http://127.0.0.1:8765 (o modelo baixa na primeira vez)
+```
 
-O meme fica na tela pela duração cadastrada. Um áudio mais longo estica esse tempo, e um mais curto não encurta. Os GIFs do seed ficam entre 2,2 s e 3,2 s.
+Na CPU, cada fala leva perto de 12× a sua duração (um take de 10 roletas tem umas 22 falas: ~15 min). Para acelerar, rode o mesmo `scripts/voz/servidor.py` numa máquina com GPU (`VOZ_DISPOSITIVO=cuda:0`, PyTorch com CUDA) e aponte `VOZ_URL` para ela. **Voz com atuação (Gemini):** no narrador, escolha o motor Gemini e uma das 30 vozes. Cada fala leva uma direção de atuação conforme a emoção, além de sons como risada e suspiro (`src/server/narrador/gemini.ts`). Precisa de `GEMINI_API_KEY` no `.env`; o texto das falas vai para o Google.
 
-Para mudar um meme salvo, clique em **Editar** no card, na aba **Memes**. Dá para trocar título, tags, duração, tipo, a mídia e o áudio (ou remover o áudio). Rodar o seed de novo não desfaz essas edições: ele só cria os memes que faltam e põe o som do catálogo em memes que ainda estão sem áudio. Um meme do catálogo que você excluiu volta se o seed rodar de novo, a menos que você o tire de `memes.ts`.
+**Voz com emoção local (experimental):** em `scripts/voz-emocao/`, o [Chatterbox](https://github.com/resemble-ai/chatterbox) com os pesos pt-BR muda a interpretação conforme a emoção da fala. Grave uma amostra por emoção na aba Narrador. Rode `npm run voz:emocao:build` uma vez e depois `npm run voz:emocao` (porta 8766, pico de ~7 GB de memória, cerca de 12× o tempo da fala na CPU). O áudio leva uma marca d'água inaudível.
+
+**Avatar 3D:** modelo VRM desenhado com [three-vrm](https://github.com/pixiv/three-vrm), com piscada, gesto e expressão por emoção e a boca sincronizada pelo [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) (modo fonético, dentro do servidor de voz). O modelo que vem no estúdio é o `HairSample_Male` do VRoid Studio, CC0. No MP4 ele se move a 15 quadros por segundo.
+
+Um narrador sem gravação usa a **voz padrão** em português ([Piper](https://github.com/OHF-Voice/piper1-gpl), voz `pt_BR-faber-medium`), que é rápida na CPU e serve para testar; ao gravar a sua voz, **Atualizar vozes** no take refaz as falas. Falas sem áudio gerado entram só como legenda, com duração estimada.
 
 ### Roletas
 
@@ -66,38 +75,36 @@ Os temas visuais são RPG, Anime, Mitologia, Desenho e Anos 2000. A música pode
 
 ## Catálogo que vem no repositório
 
-Os atributos estão em `src/lib/presets/roulettes.ts`. São 12 famílias em quatro universos, 15 valores cada, 720 valores no total.
+O catálogo fica em `src/lib/presets/catalogo.ts`. São duas roletas de 10 atributos cada, e **tudo tem descrição**: a roleta diz o tema e o objetivo, cada atributo diz o que define e cada valor diz como ele é visualmente. As descrições montam o prompt da imagem de IA da revelação final.
 
-| Universo | Famílias |
-| --- | --- |
-| RPG | Raça, Força, Destreza, Constituição, Sabedoria, Maldição, Profissão, Classe, Mutação, Vigor, Destino, Universo |
-| Mitologia | As mesmas, com nomes do panteão e dos mitos |
-| Desenho | Personagem no lugar de Raça, mais as outras onze |
-| Anime | Personagem no lugar de Raça, mais as outras onze |
-
-O peso sobe nesta escada: 2, 5, 10, 20, 35, 50, 75, 100, 150, 220, 320, 450, 600, 800, 1000. A tag acompanha o peso:
-
-| Peso | Tag | Meme |
-| --- | --- | --- |
-| até 20 | comum | Comum |
-| até 75 | incomum | Incomum |
-| até 220 | lendario | Lendário |
-| até 450 | mitico | Mítico |
-| até 800 | aura | Aura |
-| 1000 | ego | Ego |
-
-As quatro roletas prontas estão em `prisma/projetos.json`. Cada uma usa os 12 atributos do próprio universo, giro de 4,5 s, transição de 0,8 s, ficha de 4 s e música aleatória.
-
-| Projeto | Tema | Ponteiro | Escolha |
+| Roleta | Tema | Atributos | Revelação |
 | --- | --- | --- | --- |
-| RPG | RPG | Madeira | Impacto |
-| Mitologia | Mitologia | Harpa | Sino |
-| Desenho | Desenho | Arcade | Fanfarra |
-| Anime | Anime | Madeira | Impacto |
+| D&D: Ficha de Personagem | RPG | Espécie, Classe, Antecedente, Alinhamento, Atributo Forte, Arma, Magia Marcante, Item Mágico, Traço, Destino | "Seu personagem:" com retrato de fantasia |
+| Evolução: Forma de Vida | Desenho | Berço da Vida, Célula, Energia, Corpo, Habitat, Locomoção, Revestimento, Sentido, Defesa, Ápice | "Evoluiu para:" com foto de documentário de natureza |
 
-### Roletas virais
+Cada lista vai do valor mais comum ao mais raro. Com 15 valores, o peso segue a escada 2, 5, 10, 20, 35, 50, 75, 100, 150, 220, 320, 450, 600, 800, 1000; com menos, os pesos se espalham por ela (o primeiro é 2 e o último 1000). A raridade que o narrador usa para dosar a reação acompanha o peso:
 
-O seed também cria dez roletas temáticas: **Ordem Paranormal**, as temporadas **O Segredo na Floresta**, **Calamidade**, **O Segredo na Ilha**, **Sinais do Outro Lado** e **Hexatombe**, **A Roda do Tempo**, **Stranger Things**, **Séries Virais** e **Memes Virais**. São 45 atributos e 585 valores, definidos em `src/lib/presets/virais.ts`. O guia em [docs/roletas-virais.md](docs/roletas-virais.md) diz que meme real subir em cada tag de raridade e que músicas usar. O teste é `npx tsx src/lib/presets/virais.test.ts`.
+| Peso | Raridade |
+| --- | --- |
+| até 20 | comum |
+| até 75 | incomum |
+| até 220 | lendária |
+| até 450 | mítica |
+| até 800 | raríssima |
+| 1000 | a mais rara de todas |
+
+Para mudar o catálogo, edite `catalogo.ts` e rode `npm run db:seed`, que cria ou atualiza as duas roletas sem apagar o que você fez no estúdio. `npm run db:reset-catalogo` apaga **todas** as roletas e atributos do banco e recria só o catálogo (narradores e músicas ficam). O teste é `npx tsx src/lib/presets/catalogo.test.ts`. O guia de músicas e ganchos está em [docs/catalogo.md](docs/catalogo.md).
+
+### Prompt da imagem de IA
+
+No take, o estúdio mostra o prompt pronto. Sem modelo, ele junta a descrição da roleta e a ficha descrita (`- Categoria (o que define): Item, como ele é`). No modelo da roleta valem estes marcadores:
+
+| Marcador | Vira |
+| --- | --- |
+| `{Espécie}` | nome do item sorteado naquele atributo |
+| `{Espécie:descricao}` | descrição do item sorteado |
+| `{roleta}` | descrição da roleta |
+| `{ficha}` | todos os resultados com as descrições |
 
 ## Regras do vídeo
 
@@ -107,7 +114,7 @@ O seed também cria dez roletas temáticas: **Ordem Paranormal**, as temporadas 
 - Os nomes ficam em pé, saindo do centro em direção à borda. A fonte encolhe até o texto caber na fatia.
 - A barra de poder, à direita, enche até um oitavo da soma dos maiores pesos de cada atributo. Essa altura cheia é mostrada como 1000%. Se o poder passa disso, a porcentagem continua subindo, a ponta direita da barra racha e o excesso escorre por fora, sem cobrir a roleta.
 - O rank da ficha segue o poder bruto: Comum, Incomum a partir de 40, Raro a partir de 100, Épico a partir de 300, Lendário a partir de 800 e Mítico a partir de 1500.
-- A duração base é `quantidade de atributos × (giro + transição) + ficha`. Cada atributo que pode disparar meme soma a duração do meme mais longo daquela tag. Com as tags de raridade, uma roleta de 12 atributos fica em torno de 101 s.
+- A duração base é `quantidade de atributos × (giro + transição) + ficha`. As falas do narrador somam a duração delas; antes do roteiro, o estúdio usa uma folga de 4 s + 4,5 s por atributo.
 
 ## Exemplos
 
@@ -158,8 +165,8 @@ curl -X POST http://localhost:3000/api/v1/attributes \
     "icone": "☁️",
     "cor_destaque": "#38bdf8",
     "itens": [
-      {"nome": "Sol", "cor_fundo": "#ca8a04", "cor_letra": "#111111", "tipo_letra": "Inter", "peso": 2, "meme_tag": "comum"},
-      {"nome": "Tempestade", "cor_fundo": "#1d4ed8", "cor_letra": "#f8fafc", "tipo_letra": "Inter", "peso": 1000, "meme_tag": "ego"}
+      {"nome": "Sol", "cor_fundo": "#ca8a04", "cor_letra": "#111111", "tipo_letra": "Inter", "peso": 2},
+      {"nome": "Tempestade", "cor_fundo": "#1d4ed8", "cor_letra": "#f8fafc", "tipo_letra": "Inter", "peso": 1000}
     ]
   }'
 ```

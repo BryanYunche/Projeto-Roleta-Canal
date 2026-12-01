@@ -13,32 +13,26 @@ import { createInterface } from "node:readline";
 const base = process.env.ROULETTE_API_URL ?? "http://localhost:3000";
 
 const tools = [
-  { name: "list_memes", description: "Lista memes. Filtre com tag.", inputSchema: { type: "object", properties: { tag: { type: "string" } } } },
-  { name: "create_meme", description: "Cadastra um meme por URL e tags.", inputSchema: { type: "object", properties: { titulo: { type: "string" }, arquivo_url: { type: "string" }, tipo_midia: { type: "string", enum: ["IMAGE", "GIF", "VIDEO"] }, tags: { type: "array", items: { type: "string" } }, audio_url: { type: "string" }, default_duration_ms: { type: "number" }, audio_duration_ms: { type: "number" } }, required: ["titulo", "arquivo_url", "tipo_midia", "tags"] } },
-  { name: "delete_meme", description: "Remove um meme pelo id.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "list_attributes", description: "Lista categorias de atributos com chances calculadas.", inputSchema: { type: "object", properties: {} } },
-  { name: "create_attribute", description: "Cria uma categoria e seus itens.", inputSchema: { type: "object", properties: { titulo: { type: "string" }, icone: { type: "string" }, cor_destaque: { type: "string" }, itens: { type: "array" } }, required: ["titulo", "icone", "cor_destaque", "itens"] } },
+  { name: "create_attribute", description: "Cria uma categoria e seus itens. Cada item aceita `descricao` (como ele é visualmente), usada no prompt de IA.", inputSchema: { type: "object", properties: { titulo: { type: "string" }, descricao: { type: "string", description: "O que o atributo define" }, icone: { type: "string" }, cor_destaque: { type: "string" }, itens: { type: "array" } }, required: ["titulo", "icone", "cor_destaque", "itens"] } },
   { name: "update_attribute", description: "Atualiza uma categoria e substitui a lista de itens.", inputSchema: { type: "object", properties: { id: { type: "string" }, titulo: { type: "string" }, icone: { type: "string" }, cor_destaque: { type: "string" }, itens: { type: "array" } }, required: ["id", "titulo", "icone", "cor_destaque", "itens"] } },
   { name: "delete_attribute", description: "Remove uma categoria.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "list_tracks", description: "Lista o catálogo de músicas.", inputSchema: { type: "object", properties: {} } },
   { name: "create_track", description: "Cadastra uma faixa por URL.", inputSchema: { type: "object", properties: { nome: { type: "string" }, arquivo_url: { type: "string" }, duracao_segundos: { type: "number" }, nativa: { type: "boolean" } }, required: ["nome", "arquivo_url", "duracao_segundos"] } },
   { name: "delete_track", description: "Remove uma faixa.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "list_roulettes", description: "Lista as roletas e a duração estimada.", inputSchema: { type: "object", properties: {} } },
-  { name: "create_roulette", description: "Cria uma roleta com categorias ordenadas.", inputSchema: { type: "object", properties: { nome_projeto: { type: "string" }, categoria_ids: { type: "array", items: { type: "string" } }, cor_fundo_video: { type: "string" }, cor_letra_global: { type: "string" }, tempo_giro_segundos: { type: "number" }, tema: { type: "string", enum: ["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"] }, modo_musica: { type: "string", enum: ["FIXA", "ALEATORIA", "SEM"] }, faixa_id: { type: "string" }, volume_musica: { type: "number" }, fade_in_segundos: { type: "number" }, fade_out_segundos: { type: "number" } }, required: ["nome_projeto", "categoria_ids"] } },
+  { name: "create_roulette", description: "Cria uma roleta com categorias ordenadas.", inputSchema: { type: "object", properties: { nome_projeto: { type: "string" }, descricao: { type: "string", description: "Tema e contexto da roleta (ex.: D&D 5e, fantasia medieval de mesa)" }, categoria_ids: { type: "array", items: { type: "string" } }, cor_fundo_video: { type: "string" }, cor_letra_global: { type: "string" }, tempo_giro_segundos: { type: "number" }, tema: { type: "string", enum: ["RPG", "ANIME", "MITOLOGIA", "TOON", "Y2K"] }, modo_musica: { type: "string", enum: ["FIXA", "ALEATORIA", "SEM"] }, faixa_id: { type: "string" }, volume_musica: { type: "number" }, fade_in_segundos: { type: "number" }, fade_out_segundos: { type: "number" } }, required: ["nome_projeto", "categoria_ids"] } },
   { name: "update_roulette", description: "Atualiza uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
   { name: "delete_roulette", description: "Remove uma roleta.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } },
-  { name: "simulate_roulette", description: "Sorteia a ficha, os memes e a duração exata. A mesma seed + escolhas gera o mesmo vídeo no render.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, memes_forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> meme_id" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
-  { name: "render_roulette", description: "Renderiza o MP4 1080x1920 e devolve o caminho do arquivo. Use a seed e as escolhas de um simulate para gravar exatamente aquele take.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, fps: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, memes_forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> meme_id" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
+  { name: "simulate_roulette", description: "Sorteia a ficha e a duração exata. A mesma seed + escolhas gera o mesmo vídeo no render.", inputSchema: { type: "object", properties: { id: { type: "string" }, seed: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
+  { name: "list_narrators", description: "Lista os narradores (personagens que reagem ao take com voz e avatar).", inputSchema: { type: "object", properties: {} } },
+  { name: "create_take", description: "Salva um take de uma roleta (seed e escolhas) para gerar narração.", inputSchema: { type: "object", properties: { roulette_id: { type: "string" }, seed: { type: "number" }, forcados: { type: "object" } }, required: ["roulette_id", "seed"] } },
+  { name: "write_take_script", description: "O Claude escreve as falas do narrador para um take salvo.", inputSchema: { type: "object", properties: { take_id: { type: "string" }, narrador_id: { type: "string" } }, required: ["take_id"] } },
+  { name: "render_roulette", description: "Renderiza o MP4 1080x1920 e devolve o caminho do arquivo. Use a seed e as escolhas de um simulate para gravar exatamente aquele take, ou take_id para um take salvo com narração.", inputSchema: { type: "object", properties: { id: { type: "string" }, take_id: { type: "string" }, seed: { type: "number" }, fps: { type: "number" }, forcados: { type: "object", additionalProperties: { type: "string" }, description: "categoria_id -> item_id que deve sair" }, imagem_final_url: { type: "string", description: "Imagem da revelação final (ex.: /uploads/x.png)" } }, required: ["id"] } },
 ];
 
 async function callTool(name: string, args: Record<string, unknown>) {
   switch (name) {
-    case "list_memes":
-      return get(`/api/v1/memes${args.tag ? `?tag=${encodeURIComponent(String(args.tag))}` : ""}`);
-    case "create_meme":
-      return send("/api/v1/memes", "POST", args);
-    case "delete_meme":
-      return send(`/api/v1/memes/${args.id}`, "DELETE");
     case "list_attributes":
       return get("/api/v1/attributes");
     case "create_attribute":
@@ -62,9 +56,15 @@ async function callTool(name: string, args: Record<string, unknown>) {
     case "delete_roulette":
       return send(`/api/v1/roulettes/${args.id}`, "DELETE");
     case "simulate_roulette":
-      return send(`/api/v1/roulettes/${args.id}/simulate`, "POST", { seed: args.seed, forcados: args.forcados, memes_forcados: args.memes_forcados, imagem_final_url: args.imagem_final_url });
+      return send(`/api/v1/roulettes/${args.id}/simulate`, "POST", { seed: args.seed, forcados: args.forcados, imagem_final_url: args.imagem_final_url });
+    case "list_narrators":
+      return get("/api/v1/narrators");
+    case "create_take":
+      return send(`/api/v1/roulettes/${args.roulette_id}/takes`, "POST", { seed: args.seed, forcados: args.forcados });
+    case "write_take_script":
+      return send(`/api/v1/takes/${args.take_id}/script`, "POST", { narrador_id: args.narrador_id });
     case "render_roulette":
-      return send(`/api/v1/roulettes/${args.id}/render`, "POST", { seed: args.seed, fps: args.fps ?? 30, forcados: args.forcados, memes_forcados: args.memes_forcados, imagem_final_url: args.imagem_final_url });
+      return send(`/api/v1/roulettes/${args.id}/render`, "POST", { take_id: args.take_id, seed: args.seed, fps: args.fps ?? 30, forcados: args.forcados, imagem_final_url: args.imagem_final_url });
     default:
       throw new Error(`Tool desconhecida: ${name}`);
   }

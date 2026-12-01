@@ -27,6 +27,13 @@ enum ModoMusica {
   SEM
 }
 
+enum ModoMeme {
+  TODOS
+  EXTREMOS
+  RAROS
+  NENHUM
+}
+
 enum EstiloTick {
   MADEIRA
   SINO
@@ -55,6 +62,7 @@ enum EstiloSelecao {
 model CategoriaAtributo {
   id          String           @id @default(cuid())
   titulo      String
+  descricao   String            @default("")
   icone       String
   corDestaque String
   createdAt   DateTime         @default(now())
@@ -69,6 +77,7 @@ model ItemAtributo {
   categoria   CategoriaAtributo @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
   ordem       Int
   nome        String
+  descricao   String            @default("")
   corFundo    String
   corLetra    String
   tipoLetra   String
@@ -86,6 +95,8 @@ model Tag {
   memes MemeTag[]
 }
 
+/// Sem uso no estúdio (o narrador substituiu os memes). Mantido para não apagar os dados salvos,
+/// assim como MemeTag, Tag, ModoMeme e as colunas memeTag, tempoMemeSegundos e modoMeme.
 model MemeAsset {
   id                String    @id @default(cuid())
   titulo            String
@@ -94,6 +105,10 @@ model MemeAsset {
   audioUrl          String?
   defaultDurationMs Int       @default(3500)
   audioDurationMs   Float?
+  /** Clipe original enviado; o vídeo e o áudio servidos são cortes dele. */
+  clipeOrigemUrl    String?
+  inicioMs          Int?
+  fimMs             Int?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
   tags              MemeTag[]
@@ -121,6 +136,7 @@ model MemeTag {
 model RoletaConfig {
   id                      String            @id @default(cuid())
   nomeProjeto             String
+  descricao               String            @default("")
   corFundoVideo           String            @default("#000000")
   corLetraGlobal          String            @default("#FFFFFF")
   tempoGiroSegundos       Float             @default(4.5)
@@ -131,6 +147,9 @@ model RoletaConfig {
   modoMusica              ModoMusica        @default(SEM)
   faixaId                 String?
   faixa                   FaixaMusica?      @relation(fields: [faixaId], references: [id], onDelete: SetNull)
+  narradorId              String?
+  narrador                Narrador?         @relation(fields: [narradorId], references: [id], onDelete: SetNull)
+  takes                   Take[]
   volumeMusica            Float             @default(0.45)
   fadeInSegundos          Float             @default(1.2)
   fadeOutSegundos         Float             @default(1.4)
@@ -139,6 +158,7 @@ model RoletaConfig {
   gapTickSegundos         Float             @default(0.055)
   estiloSelecao           EstiloSelecao     @default(IMPACTO)
   volumeSelecao           Float             @default(0.7)
+  modoMeme                ModoMeme          @default(TODOS)
   revelacaoAtiva          Boolean           @default(false)
   tituloRevelacao         String            @default("E o resultado é…")
   promptRevelacao         String?
@@ -146,6 +166,45 @@ model RoletaConfig {
   createdAt               DateTime          @default(now())
   updatedAt               DateTime          @updatedAt
   categorias              RoletaCategoria[]
+}
+
+/// Personagem que narra e reage ao take: roteiro pelo Claude, voz clonada pelo servidor de voz.
+model Narrador {
+  id           String         @id @default(cuid())
+  nome         String
+  personalidade String
+  /// Áudio de referência da voz (10 a 20 s) e a transcrição exata dele.
+  vozRefUrl    String?
+  vozRefTexto  String?
+  /// JSON emoção -> URL da imagem do avatar (neutro, hype, choque, rindo, triste, suspense).
+  avatar       String         @default("{}")
+  /// Modelo VRM do avatar 3D.
+  modelo3dUrl  String?
+  /// auto (clone se houver gravação, senão voz padrão), gemini ou emocao (Chatterbox).
+  motorVoz     String         @default("auto")
+  /// Voz pronta do Gemini TTS.
+  vozGemini    String         @default("Puck")
+  /// JSON emoção -> { url, texto }: amostras de voz gravadas por emoção.
+  vozes        String         @default("{}")
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  roletas      RoletaConfig[]
+}
+
+/// Um take salvo: seed, escolhas e a narração gerada para ele.
+model Take {
+  id        String       @id @default(cuid())
+  roletaId  String
+  roleta    RoletaConfig @relation(fields: [roletaId], references: [id], onDelete: Cascade)
+  seed      Int
+  /// JSON com forcados e imagemFinalUrl.
+  opcoes    String       @default("{}")
+  /// JSON da narração (falas, áudios, durações, envelopes) ou vazio.
+  narracao  String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([roletaId, createdAt])
 }
 
 model AjusteEstudio {

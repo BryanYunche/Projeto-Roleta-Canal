@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fail, json, options, readJson } from "@/server/http";
-import { fichaJson, getRoleta, listFaixas, listMemes, opcoesDoTake } from "@/server/catalog";
+import { fichaJson, getRoleta, listFaixas, opcoesDoTake } from "@/server/catalog";
 import { renderInput } from "@/server/schemas";
+import { getTake } from "@/server/narradores";
 import { codificarPares } from "@/lib/roulette/take";
 import type { OpcoesTake } from "@/lib/roulette/types";
 
@@ -18,13 +19,15 @@ export async function POST(request: Request, ctx: Ctx) {
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Payload inválido.");
   const roleta = await getRoleta(id);
   if (!roleta) return fail("Roleta não encontrada.", 404);
-  const [memes, faixas] = await Promise.all([listMemes(), listFaixas()]);
-  const seed = parsed.data.seed ?? Math.floor(Math.random() * 1_000_000_000);
-  const opcoes = opcoesDoTake(parsed.data);
-  const extras = argsDoTake(opcoes);
+  const faixas = await listFaixas();
+  const take = parsed.data.take_id ? await getTake(parsed.data.take_id) : null;
+  if (parsed.data.take_id && (!take || take.roletaId !== id)) return fail("Take não encontrado para esta roleta.", 404);
+  const seed = take?.seed ?? parsed.data.seed ?? Math.floor(Math.random() * 1_000_000_000);
+  const opcoes = take ? take.opcoes : opcoesDoTake(parsed.data);
+  const extras = take ? ["--take", take.id] : argsDoTake(opcoes);
   let ficha;
   try {
-    ficha = fichaJson(roleta, memes, seed, faixas, opcoes);
+    ficha = fichaJson(roleta, seed, faixas, opcoes);
   } catch (error) {
     return fail(error instanceof Error ? error.message : "Falha ao preparar a roleta.");
   }
@@ -75,9 +78,7 @@ function slug(value: string) {
 function argsDoTake(opcoes: OpcoesTake) {
   const args: string[] = [];
   const forcar = codificarPares(opcoes.forcados);
-  const memes = codificarPares(opcoes.memesForcados);
   if (forcar) args.push("--forcar", forcar);
-  if (memes) args.push("--memes", memes);
   if (opcoes.imagemFinalUrl) args.push("--final", opcoes.imagemFinalUrl);
   return args;
 }

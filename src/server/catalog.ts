@@ -2,26 +2,25 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decorateItems, estimarDuracao, simular, textoRevelacao } from "@/lib/roulette/engine";
 import { coresSolidas } from "@/lib/color/shade";
-import type { CategoriaModel, FaixaModel, ItemModel, MemeModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
-import { cleanTag, type categoriaInput, type itemInput, type memeInput, type roletaInput } from "@/server/schemas";
+import type { CategoriaModel, FaixaModel, ItemModel, OpcoesTake, RoletaModel } from "@/lib/roulette/types";
+import { narradorJson, toNarrador } from "@/server/narradores";
+import { type categoriaInput, type itemInput, type roletaInput } from "@/server/schemas";
 import type { z } from "zod";
 
-const memeInclude = { tags: { include: { tag: true }, orderBy: { tag: { nome: "asc" as const } } } };
 const categoriaInclude = { itens: { orderBy: { ordem: "asc" as const } } };
 
 type ItemRow = Prisma.ItemAtributoGetPayload<object>;
 type CategoriaRow = Prisma.CategoriaAtributoGetPayload<{ include: typeof categoriaInclude }>;
-type MemeRow = Prisma.MemeAssetGetPayload<{ include: typeof memeInclude }>;
 
 function toItem(row: ItemRow): Omit<ItemModel, "chance" | "proporcao" | "angulo"> {
   return {
     id: row.id,
     nome: row.nome,
+    descricao: row.descricao,
     corFundo: row.corFundo,
     corLetra: row.corLetra,
     tipoLetra: row.tipoLetra,
     peso: row.peso,
-    memeTag: row.memeTag,
   };
 }
 
@@ -34,22 +33,10 @@ function toCategoria(row: CategoriaRow, curva: number): CategoriaModel {
   return {
     id: row.id,
     titulo: row.titulo,
+    descricao: row.descricao,
     icone: row.icone,
     corDestaque: row.corDestaque,
     itens: decorateItems(pintarItens(row.itens.map(toItem)), curva),
-  };
-}
-
-function toMeme(row: MemeRow): MemeModel {
-  return {
-    id: row.id,
-    titulo: row.titulo,
-    arquivoUrl: row.arquivoUrl,
-    tipoMidia: row.tipoMidia,
-    tags: row.tags.map((link) => link.tag.nome),
-    audioUrl: row.audioUrl,
-    defaultDurationMs: row.defaultDurationMs,
-    audioDurationMs: row.audioDurationMs,
   };
 }
 
@@ -57,11 +44,11 @@ export function itemJson(item: ItemModel) {
   return {
     id: item.id,
     nome: item.nome,
+    descricao: item.descricao,
     cor_fundo: item.corFundo,
     cor_letra: item.corLetra,
     tipo_letra: item.tipoLetra,
     peso: item.peso,
-    meme_tag: item.memeTag,
     chance_de_drop: round(item.chance, 6),
     chance_percent: round(item.proporcao * 100, 3),
     proporcao: round(item.proporcao, 6),
@@ -73,90 +60,16 @@ export function categoriaJson(categoria: CategoriaModel) {
   return {
     id: categoria.id,
     titulo: categoria.titulo,
+    descricao: categoria.descricao,
     icone: categoria.icone,
     cor_destaque: categoria.corDestaque,
     itens: categoria.itens.map(itemJson),
   };
 }
 
-export function memeJson(meme: MemeModel) {
-  return {
-    id: meme.id,
-    titulo: meme.titulo,
-    arquivo_url: meme.arquivoUrl,
-    tipo_midia: meme.tipoMidia,
-    tags: meme.tags,
-    audio_url: meme.audioUrl,
-    default_duration_ms: meme.defaultDurationMs,
-    audio_duration_ms: meme.audioDurationMs,
-  };
-}
-
 function round(value: number, digits: number) {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
-}
-
-export async function listMemes(tag?: string | null) {
-  const rows = await prisma.memeAsset.findMany({
-    where: tag ? { tags: { some: { tag: { nome: tag } } } } : undefined,
-    include: memeInclude,
-    orderBy: { titulo: "asc" },
-  });
-  return rows.map(toMeme);
-}
-
-export async function tagCounts() {
-  const tags = await prisma.tag.findMany({
-    include: { _count: { select: { memes: true } } },
-    orderBy: { nome: "asc" },
-  });
-  return tags.map((tag) => ({ tag: tag.nome, total: tag._count.memes }));
-}
-
-async function syncTags(memeId: string, tags: string[]) {
-  const nomes = [...new Set(tags.map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
-  await prisma.memeTag.deleteMany({ where: { memeId } });
-  for (const nome of nomes) {
-    const tag = await prisma.tag.upsert({ where: { nome }, update: {}, create: { nome } });
-    await prisma.memeTag.create({ data: { memeId, tagId: tag.id } });
-  }
-}
-
-export async function createMeme(input: z.infer<typeof memeInput>) {
-  const row = await prisma.memeAsset.create({
-    data: {
-      titulo: input.titulo,
-      arquivoUrl: input.arquivo_url,
-      tipoMidia: input.tipo_midia,
-      audioUrl: input.audio_url || null,
-      defaultDurationMs: input.default_duration_ms,
-      audioDurationMs: input.audio_duration_ms ?? null,
-    },
-    include: memeInclude,
-  });
-  await syncTags(row.id, input.tags);
-  return toMeme((await prisma.memeAsset.findUniqueOrThrow({ where: { id: row.id }, include: memeInclude })) as MemeRow);
-}
-
-export async function updateMeme(id: string, input: z.infer<typeof memeInput>) {
-  await prisma.memeAsset.update({
-    where: { id },
-    data: {
-      titulo: input.titulo,
-      arquivoUrl: input.arquivo_url,
-      tipoMidia: input.tipo_midia,
-      audioUrl: input.audio_url || null,
-      defaultDurationMs: input.default_duration_ms,
-      audioDurationMs: input.audio_duration_ms ?? null,
-    },
-  });
-  await syncTags(id, input.tags);
-  return toMeme(await prisma.memeAsset.findUniqueOrThrow({ where: { id }, include: memeInclude }));
-}
-
-export async function deleteMeme(id: string) {
-  await prisma.memeAsset.delete({ where: { id } });
 }
 
 export async function lerCurvaChance() {
@@ -196,11 +109,11 @@ async function writeItens(categoriaId: string, itens: z.infer<typeof itemInput>[
     const data = {
       ordem,
       nome: item.nome,
+      descricao: item.descricao,
       corFundo: tom.corFundo,
       corLetra: tom.corLetra,
       tipoLetra: item.tipo_letra,
       peso: item.peso,
-      memeTag: cleanTag(item.meme_tag),
     };
     if (item.id) {
       await prisma.itemAtributo.update({ where: { id: item.id }, data });
@@ -212,7 +125,7 @@ async function writeItens(categoriaId: string, itens: z.infer<typeof itemInput>[
 
 export async function createCategoria(input: z.infer<typeof categoriaInput>) {
   const row = await prisma.categoriaAtributo.create({
-    data: { titulo: input.titulo, icone: input.icone, corDestaque: input.cor_destaque },
+    data: { titulo: input.titulo, descricao: input.descricao, icone: input.icone, corDestaque: input.cor_destaque },
   });
   await writeItens(row.id, input.itens);
   return getCategoria(row.id);
@@ -221,7 +134,7 @@ export async function createCategoria(input: z.infer<typeof categoriaInput>) {
 export async function updateCategoria(id: string, input: z.infer<typeof categoriaInput>) {
   await prisma.categoriaAtributo.update({
     where: { id },
-    data: { titulo: input.titulo, icone: input.icone, corDestaque: input.cor_destaque },
+    data: { titulo: input.titulo, descricao: input.descricao, icone: input.icone, corDestaque: input.cor_destaque },
   });
   await writeItens(id, input.itens);
   return getCategoria(id);
@@ -245,6 +158,7 @@ async function loadRoletaRow(id: string) {
         include: { categoria: { include: categoriaInclude } },
       },
       faixa: true,
+      narrador: true,
     },
   });
 }
@@ -253,10 +167,10 @@ function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>, c
   return {
     id: row.id,
     nomeProjeto: row.nomeProjeto,
+    descricao: row.descricao,
     corFundoVideo: row.corFundoVideo,
     corLetraGlobal: row.corLetraGlobal,
     tempoGiroSegundos: row.tempoGiroSegundos,
-    tempoMemeSegundos: row.tempoMemeSegundos,
     tempoTransicaoSegundos: row.tempoTransicaoSegundos,
     tempoFichaFinalSegundos: row.tempoFichaFinalSegundos,
     tema: row.tema,
@@ -270,6 +184,7 @@ function toRoleta(row: NonNullable<Awaited<ReturnType<typeof loadRoletaRow>>>, c
     gapTickSegundos: row.gapTickSegundos,
     estiloSelecao: row.estiloSelecao,
     volumeSelecao: row.volumeSelecao,
+    narrador: row.narrador ? toNarrador(row.narrador) : null,
     revelacaoAtiva: row.revelacaoAtiva,
     tituloRevelacao: row.tituloRevelacao,
     promptRevelacao: row.promptRevelacao,
@@ -286,11 +201,12 @@ export async function listRoletas() {
         include: { categoria: { include: categoriaInclude } },
       },
       faixa: true,
+      narrador: true,
     },
     orderBy: { updatedAt: "desc" },
   });
-  const [memes, curva] = await Promise.all([listMemes(), lerCurvaChance()]);
-  return rows.map((row) => ({ model: toRoleta(row, curva), memes }));
+  const curva = await lerCurvaChance();
+  return rows.map((row) => toRoleta(row, curva));
 }
 
 export async function getRoleta(id: string) {
@@ -299,15 +215,15 @@ export async function getRoleta(id: string) {
   return toRoleta(row, await lerCurvaChance());
 }
 
-export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
-  const estimativa = estimarDuracao(roleta, memes);
+export function roletaJson(roleta: RoletaModel) {
+  const estimativa = estimarDuracao(roleta);
   return {
     id: roleta.id,
     nome_projeto: roleta.nomeProjeto,
+    descricao: roleta.descricao,
     cor_fundo_video: roleta.corFundoVideo,
     cor_letra_global: roleta.corLetraGlobal,
     tempo_giro_segundos: roleta.tempoGiroSegundos,
-    tempo_meme_segundos: roleta.tempoMemeSegundos,
     tempo_transicao_segundos: roleta.tempoTransicaoSegundos,
     tempo_ficha_final_segundos: roleta.tempoFichaFinalSegundos,
     tema: roleta.tema,
@@ -321,6 +237,8 @@ export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
     gap_tick_segundos: roleta.gapTickSegundos,
     estilo_selecao: roleta.estiloSelecao,
     volume_selecao: roleta.volumeSelecao,
+    narrador_id: roleta.narrador?.id ?? null,
+    narrador: roleta.narrador ? narradorJson(roleta.narrador) : null,
     revelacao_ativa: roleta.revelacaoAtiva,
     titulo_revelacao: roleta.tituloRevelacao,
     prompt_revelacao: roleta.promptRevelacao,
@@ -328,7 +246,6 @@ export function roletaJson(roleta: RoletaModel, memes: MemeModel[]) {
     categorias: roleta.categorias.map(categoriaJson),
     duracao_estimada: {
       atributos: estimativa.atributos,
-      atributos_com_tag_ativa: estimativa.atributosComTagAtiva,
       tempo_base_segundos: round(estimativa.tempoBase, 3),
       tempo_maximo_segundos: round(estimativa.tempoMaximo, 3),
     },
@@ -347,10 +264,10 @@ export async function createRoleta(input: z.infer<typeof roletaInput>) {
   const row = await prisma.roletaConfig.create({
     data: {
       nomeProjeto: input.nome_projeto,
+      descricao: input.descricao,
       corFundoVideo: input.cor_fundo_video,
       corLetraGlobal: input.cor_letra_global,
       tempoGiroSegundos: input.tempo_giro_segundos,
-      tempoMemeSegundos: input.tempo_meme_segundos,
       tempoTransicaoSegundos: input.tempo_transicao_segundos,
       tempoFichaFinalSegundos: input.tempo_ficha_final_segundos,
       tema: input.tema,
@@ -364,6 +281,7 @@ export async function createRoleta(input: z.infer<typeof roletaInput>) {
       gapTickSegundos: input.gap_tick_segundos,
       estiloSelecao: input.estilo_selecao,
       volumeSelecao: input.volume_selecao,
+      narradorId: input.narrador_id ?? null,
       revelacaoAtiva: input.revelacao_ativa,
       tituloRevelacao: input.titulo_revelacao,
       promptRevelacao: input.prompt_revelacao?.trim() || null,
@@ -383,10 +301,10 @@ export async function updateRoleta(id: string, input: z.infer<typeof roletaInput
     where: { id },
     data: {
       nomeProjeto: input.nome_projeto,
+      descricao: input.descricao,
       corFundoVideo: input.cor_fundo_video,
       corLetraGlobal: input.cor_letra_global,
       tempoGiroSegundos: input.tempo_giro_segundos,
-      tempoMemeSegundos: input.tempo_meme_segundos,
       tempoTransicaoSegundos: input.tempo_transicao_segundos,
       tempoFichaFinalSegundos: input.tempo_ficha_final_segundos,
       tema: input.tema,
@@ -400,6 +318,7 @@ export async function updateRoleta(id: string, input: z.infer<typeof roletaInput
       gapTickSegundos: input.gap_tick_segundos,
       estiloSelecao: input.estilo_selecao,
       volumeSelecao: input.volume_selecao,
+      narradorId: input.narrador_id ?? null,
       revelacaoAtiva: input.revelacao_ativa,
       tituloRevelacao: input.titulo_revelacao,
       promptRevelacao: input.prompt_revelacao?.trim() || null,
@@ -447,16 +366,15 @@ export async function deleteFaixa(id: string) {
 }
 
 /** Converte o corpo de simulate/render (snake_case) nas opções do motor. */
-export function opcoesDoTake(input: { forcados?: Record<string, string>; memes_forcados?: Record<string, string>; imagem_final_url?: string | null }): OpcoesTake {
-  return { forcados: input.forcados, memesForcados: input.memes_forcados, imagemFinalUrl: input.imagem_final_url ?? null };
+export function opcoesDoTake(input: { forcados?: Record<string, string>; imagem_final_url?: string | null }): OpcoesTake {
+  return { forcados: input.forcados, imagemFinalUrl: input.imagem_final_url ?? null };
 }
 
-export function fichaJson(roleta: RoletaModel, memes: MemeModel[], seed: number, faixas: FaixaModel[] = [], opcoes: OpcoesTake = {}) {
-  const sim = simular(roleta, memes, seed, faixas, opcoes);
+export function fichaJson(roleta: RoletaModel, seed: number, faixas: FaixaModel[] = [], opcoes: OpcoesTake = {}) {
+  const sim = simular(roleta, seed, faixas, opcoes);
   return {
     seed: sim.seed,
     forcados: opcoes.forcados ?? {},
-    memes_forcados: opcoes.memesForcados ?? {},
     revelacao: sim.revelacao ? { imagem_url: sim.revelacao.url, titulo: sim.revelacao.titulo } : null,
     prompt_revelacao: roleta.revelacaoAtiva ? textoRevelacao(roleta, sim.hits) : null,
     poder_total: round(sim.poderTotal, 3),
@@ -469,7 +387,6 @@ export function fichaJson(roleta: RoletaModel, memes: MemeModel[], seed: number,
     resultados: sim.hits.map((hit) => ({
       categoria: { id: hit.categoria.id, titulo: hit.categoria.titulo, icone: hit.categoria.icone },
       item: itemJson(hit.item),
-      meme: hit.meme ? memeJson(hit.meme) : null,
       poder_acumulado: round(hit.poderAcumulado, 3),
     })),
   };

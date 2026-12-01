@@ -1,6 +1,6 @@
 import { clickSamples, selectionSamples, type SelectionStyle, type TickStyle } from "@/lib/audio/click";
 
-type MemeCue = { key: string; url: string | null };
+type VozCue = { key: string; url: string | null };
 
 export class AudioManager {
   private musicGain: GainNode;
@@ -8,13 +8,13 @@ export class AudioManager {
   private selectionGain: GainNode;
   private buffers = new Map<string, AudioBuffer>();
   private bgm: AudioBufferSourceNode | null = null;
-  private meme: AudioBufferSourceNode | null = null;
   private clickBuffer: AudioBuffer;
   private selectionBuffer: AudioBuffer;
   private tickCursor = 0;
   private selectionCursor = 0;
   private lastTime = 0;
-  private playedMemes = new Set<string>();
+  private voz: AudioBufferSourceNode | null = null;
+  private playedVozes = new Set<string>();
 
   constructor(private ctx: AudioContext, style: TickStyle = "MADEIRA", selection: SelectionStyle = "IMPACTO") {
     this.musicGain = ctx.createGain();
@@ -52,12 +52,14 @@ export class AudioManager {
     this.bgm = source;
   }
 
-  update(time: number, duration: number, volume: number, fadeIn: number, fadeOut: number, ticks: number[], meme: MemeCue | null, tickVolume = 0.55, selections: number[] = [], selectionVolume = 0.7) {
+  update(time: number, duration: number, volume: number, fadeIn: number, fadeOut: number, ticks: number[], tickVolume = 0.55, selections: number[] = [], selectionVolume = 0.7, voz: VozCue | null = null) {
     const jumped = time - this.lastTime > 0.12;
     this.lastTime = time;
     let target = volume;
     if (fadeIn > 0 && time < fadeIn) target *= time / fadeIn;
     if (fadeOut > 0 && time > duration - fadeOut) target *= Math.max(0, (duration - time) / fadeOut);
+    // A música abaixa enquanto o narrador fala, como no MP4.
+    if (voz) target *= 0.3;
     this.musicGain.gain.setTargetAtTime(Math.max(0, target), this.ctx.currentTime, 0.05);
     this.sfxGain.gain.setTargetAtTime(Math.max(0, tickVolume), this.ctx.currentTime, 0.02);
     this.selectionGain.gain.setTargetAtTime(Math.max(0, selectionVolume), this.ctx.currentTime, 0.02);
@@ -69,19 +71,19 @@ export class AudioManager {
       if (!jumped) this.playBuffer(this.selectionBuffer, this.selectionGain);
       this.selectionCursor += 1;
     }
-    if (meme?.url && !this.playedMemes.has(meme.key)) {
-      this.playedMemes.add(meme.key);
-      this.playMeme(meme.url);
+    if (voz?.url && !this.playedVozes.has(voz.key)) {
+      this.playedVozes.add(voz.key);
+      if (!jumped) this.playVoz(voz.url);
     }
   }
 
-  stopMeme() {
-    this.meme?.stop();
-    this.meme = null;
+  stopVoz() {
+    this.voz?.stop();
+    this.voz = null;
   }
 
   stop() {
-    this.stopMeme();
+    this.stopVoz();
     this.bgm?.stop();
     this.bgm = null;
   }
@@ -98,16 +100,17 @@ export class AudioManager {
     source.start();
   }
 
-  private playMeme(url: string) {
+  private playVoz(url: string) {
     const buffer = this.buffers.get(url);
     if (!buffer) return;
-    this.stopMeme();
+    this.stopVoz();
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.ctx.destination);
     source.start();
-    this.meme = source;
+    this.voz = source;
   }
+
 }
 
 function bufferFrom(ctx: AudioContext, samples: Float32Array) {

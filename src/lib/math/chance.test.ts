@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { dropChances, mod, normalizeChances } from "./chance";
-import { amostrar, decorateItems, escolherMeme, simular, sliceIndexAt, slicesOf } from "../roulette/engine";
-import type { MemeModel, RoletaModel } from "../roulette/types";
+import { amostrar, decorateItems, simular, sliceIndexAt, slicesOf } from "../roulette/engine";
+import type { RoletaModel } from "../roulette/types";
 
 function close(actual: number, expected: number, eps = 1e-9) {
   assert.ok(Math.abs(actual - expected) <= eps, `${actual} != ${expected}`);
@@ -30,32 +30,13 @@ close(
   1e-9,
 );
 
-const memes: MemeModel[] = [
-  meme("m1", "Triste", ["triste"]),
-  meme("m2", "Riso", ["engraçado", "surpreso"]),
-  meme("m3", "Choque", ["surpreso"]),
-];
-
-function meme(id: string, titulo: string, tags: string[]): MemeModel {
-  return {
-    id,
-    titulo,
-    arquivoUrl: `/${id}.svg`,
-    tipoMidia: "IMAGE",
-    tags,
-    audioUrl: null,
-    defaultDurationMs: 700,
-    audioDurationMs: null,
-  };
-}
-
 const roleta: RoletaModel = {
   id: "r1",
   nomeProjeto: "Teste",
+  descricao: "",
   corFundoVideo: "#000",
   corLetraGlobal: "#fff",
   tempoGiroSegundos: 4.5,
-  tempoMemeSegundos: 0.7,
   tempoTransicaoSegundos: 0.8,
   tempoFichaFinalSegundos: 4,
   tema: "ANIME",
@@ -77,34 +58,36 @@ const roleta: RoletaModel = {
     {
       id: "c1",
       titulo: "Raça",
+      descricao: "",
       icone: "🧬",
       corDestaque: "#38bdf8",
       itens: [
-        item("humano", "Humano", 2, "triste"),
-        item("ciborgue", "Ciborgue", 10, "engraçado"),
-        item("dragao", "Dragão", 100, "surpreso"),
-        item("sapien", "Sapien Celestial", 1000, "ansioso"),
+        item("humano", "Humano", 2),
+        item("ciborgue", "Ciborgue", 10),
+        item("dragao", "Dragão", 100),
+        item("sapien", "Sapien Celestial", 1000),
       ],
     },
     {
       id: "c2",
       titulo: "Classe",
+      descricao: "",
       icone: "⚔️",
       corDestaque: "#f59e0b",
-      itens: [item("guerreiro", "Guerreiro", 8, null), item("mago", "Mago", 8, "sem-meme")],
+      itens: [item("guerreiro", "Guerreiro", 8), item("mago", "Mago", 8)],
     },
   ],
 };
 
-function item(id: string, nome: string, peso: number, memeTag: string | null) {
+function item(id: string, nome: string, peso: number) {
   return {
     id,
     nome,
+    descricao: "",
     corFundo: "#111",
     corLetra: "#fff",
     tipoLetra: "Inter",
     peso,
-    memeTag,
     chance: 0,
     proporcao: 0,
     angulo: 0,
@@ -129,7 +112,6 @@ const escada = [2, 5, 10, 20, 35, 50, 75, 100, 150, 220, 320, 450, 600, 800, 100
   corLetra: "#fff",
   tipoLetra: "Inter",
   peso,
-  memeTag: null,
 }));
 const plana = decorateItems(escada, 0);
 assert.ok(plana.every((item) => Math.abs(item.proporcao - 1 / plana.length) < 1e-9));
@@ -139,14 +121,12 @@ assert.ok(Math.min(...apertada.map((item) => item.proporcao)) >= 0.0001 - 1e-12)
 assert.ok(apertada[0].proporcao > plana[0].proporcao);
 assert.ok(apertada.at(-1)!.proporcao < plana.at(-1)!.proporcao);
 
-const sim = simular(roleta, memes, 42);
+const sim = simular(roleta, 42);
 assert.equal(sim.hits.length, 2);
 assert.equal(sim.estimativa.tempoBase, 2 * (4.5 + 0.8) + 4);
-assert.equal(sim.estimativa.atributosComTagAtiva, 1);
-assert.equal(sim.estimativa.tempoMaximo, sim.estimativa.tempoBase + 0.7);
-const memesDisparados = sim.hits.filter((hit) => hit.meme).length;
-close(sim.duracaoExata, sim.estimativa.tempoBase + memesDisparados * 0.7, 1e-9);
-assert.equal(simular(roleta, memes, 42).hits.map((hit) => hit.item.id).join(), sim.hits.map((hit) => hit.item.id).join());
+assert.equal(sim.estimativa.tempoMaximo, sim.estimativa.tempoBase, "sem narrador, não há folga para falas");
+close(sim.duracaoExata, sim.estimativa.tempoBase, 1e-9);
+assert.equal(simular(roleta, 42).hits.map((hit) => hit.item.id).join(), sim.hits.map((hit) => hit.item.id).join());
 
 for (const hit of sim.hits) {
   const local = mod(-hit.toRot, 360);
@@ -157,13 +137,10 @@ for (const hit of sim.hits) {
 
 assert.equal(amostrar(sim, 0).scene, "wheel");
 assert.equal(amostrar(sim, sim.duracaoExata - 0.01).scene, "finale");
-assert.equal(escolherMeme(null, memes, () => 0), null);
-assert.equal(escolherMeme("ansioso", memes, () => 0), null);
-assert.equal(escolherMeme("triste", memes, () => 0.2)?.id, "m1");
 
 console.log("math ok", {
   chances,
   duracao: sim.duracaoExata,
-  hits: sim.hits.map((hit) => `${hit.categoria.titulo}:${hit.item.nome}:${hit.meme?.titulo ?? "-"}`),
+  hits: sim.hits.map((hit) => `${hit.categoria.titulo}:${hit.item.nome}`),
   ticks: sim.ticks.length,
 });

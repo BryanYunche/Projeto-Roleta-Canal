@@ -1,66 +1,53 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient, TipoMidia, type EstiloSelecao, type EstiloTick, type ModoMusica, type TemaRoleta } from "@prisma/client";
+import { PrismaClient, type EstiloSelecao, type EstiloTick, type ModoMusica, type TemaRoleta } from "@prisma/client";
 import { encodeWav } from "../src/lib/audio/wav";
-import { PRESET_ROLETAS, resumoPresets, type RoletaPreset } from "../src/lib/presets/roulettes";
-import { MEMES_ANTIGOS, MEMES_PRESET } from "../src/lib/presets/memes";
-import { CATEGORIAS_VIRAIS, projetosVirais, resumoVirais } from "../src/lib/presets/virais";
+import { CATEGORIAS_CATALOGO, projetosCatalogo, resumoCatalogo, type CategoriaPreset } from "../src/lib/presets/catalogo";
+import { AVATAR_3D_PADRAO, NARRADORES_EXEMPLO, NARRADOR_PADRAO } from "../src/lib/presets/narradores";
 
 const prisma = new PrismaClient();
 
-const ROLETAS_DEMO = ["Canal Anime Dark #1", "Laboratório v2"];
-const CATEGORIAS_DEMO = ["Qual é sua raça?", "Qual é sua classe?", "Qual é seu poder mágico?", "Afinidade"];
+/** `--reset` apaga todas as roletas e atributos antes de semear (narradores e músicas ficam). */
+const RESET = process.argv.includes("--reset");
 
 async function main() {
   await escreverTrilhas();
-  await removerDemos();
-
-  await prisma.memeAsset.deleteMany({ where: { titulo: { in: MEMES_ANTIGOS } } });
-  for (const meme of MEMES_PRESET) {
-    await upsertMeme({
-      titulo: meme.titulo,
-      arquivoUrl: meme.arquivo,
-      tipoMidia: TipoMidia.GIF,
-      tags: meme.tags,
-      audioUrl: meme.audio ?? null,
-      defaultDurationMs: meme.duracaoMs,
-      audioDurationMs: meme.audioMs ?? null,
-    });
+  if (RESET) {
+    const roletas = await prisma.roletaConfig.deleteMany({});
+    const categorias = await prisma.categoriaAtributo.deleteMany({});
+    console.log(`Reset: ${roletas.count} roletas e ${categorias.count} atributos apagados.`);
   }
 
-  for (const preset of [...PRESET_ROLETAS, ...CATEGORIAS_VIRAIS]) {
-    await upsertCategoria(preset);
+  // Personas de exemplo: só criadas se ainda não existirem (a voz e o avatar você cadastra no estúdio).
+  for (const exemplo of [NARRADOR_PADRAO, ...NARRADORES_EXEMPLO]) {
+    const existe = await prisma.narrador.findFirst({ where: { nome: exemplo.nome } });
+    if (!existe) await prisma.narrador.create({ data: { nome: exemplo.nome, personalidade: exemplo.personalidade, modelo3dUrl: AVATAR_3D_PADRAO } });
   }
-  await prisma.roletaConfig.deleteMany({ where: { nomeProjeto: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } });
-  const projetos = [
-    ...(JSON.parse(await readFile(path.join(process.cwd(), "prisma", "projetos.json"), "utf8")) as ProjetoSalvo[]),
-    ...(projetosVirais() as ProjetoSalvo[]),
-  ];
+
+  for (const categoria of CATEGORIAS_CATALOGO) {
+    await upsertCategoria(categoria);
+  }
+  const projetos = projetosCatalogo();
   await garantirProjetos(projetos);
 
-  const resumo = resumoPresets();
-  const noBanco = await prisma.roletaConfig.count({ where: { nomeProjeto: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } });
+  const resumo = resumoCatalogo();
   const salvos = await prisma.roletaConfig.count({ where: { nomeProjeto: { in: projetos.map((projeto) => projeto.nome) } } });
-  const atributos = await prisma.itemAtributo.count({
-    where: { categoria: { titulo: { in: PRESET_ROLETAS.map((roleta) => roleta.nome) } } },
+  const valores = await prisma.itemAtributo.count({
+    where: { categoria: { titulo: { in: CATEGORIAS_CATALOGO.map((categoria) => categoria.nome) } } },
   });
-  const virais = resumoVirais();
-  const itensVirais = await prisma.itemAtributo.count({
-    where: { categoria: { titulo: { in: CATEGORIAS_VIRAIS.map((categoria) => categoria.nome) } } },
-  });
-  console.log(`Catálogo: ${resumo.roletas} atributos / ${resumo.atributos} valores. Virais: ${virais.atributos} atributos / ${itensVirais} valores. Projetos: ${salvos}. Itens: ${atributos}.`);
-  if (noBanco !== 0 || atributos !== 720 || itensVirais !== virais.valores || salvos !== projetos.length) {
-    throw new Error(`Seed incompleto: esperado 0 roletas de categoria, ${projetos.length} projetos, 720 itens e ${virais.valores} virais; veio ${noBanco}, ${salvos}, ${atributos} e ${itensVirais}.`);
+  console.log(`Catálogo: ${resumo.roletas} roletas, ${resumo.atributos} atributos, ${valores} valores.`);
+  if (salvos !== projetos.length || valores !== resumo.valores) {
+    throw new Error(`Seed incompleto: esperado ${projetos.length} roletas e ${resumo.valores} valores; veio ${salvos} e ${valores}.`);
   }
 }
 
 type ProjetoSalvo = {
   nome: string;
+  descricao: string;
   tema: TemaRoleta;
   corFundoVideo: string;
   corLetraGlobal: string;
   tempoGiroSegundos: number;
-  tempoMemeSegundos: number;
   tempoTransicaoSegundos: number;
   tempoFichaFinalSegundos: number;
   modoMusica: ModoMusica;
@@ -73,6 +60,10 @@ type ProjetoSalvo = {
   gapTickSegundos: number;
   estiloSelecao: EstiloSelecao;
   volumeSelecao: number;
+  revelacaoAtiva: boolean;
+  tituloRevelacao: string;
+  promptRevelacao: string;
+  tempoRevelacaoSegundos: number;
   categorias: string[];
 };
 
@@ -87,11 +78,11 @@ async function garantirProjetos(projetos: ProjetoSalvo[]) {
     const faixa = projeto.faixa ? await prisma.faixaMusica.findFirst({ where: { nome: projeto.faixa }, orderBy: { createdAt: "asc" } }) : null;
     const data = {
       nomeProjeto: projeto.nome,
+      descricao: projeto.descricao,
       tema: projeto.tema,
       corFundoVideo: projeto.corFundoVideo,
       corLetraGlobal: projeto.corLetraGlobal,
       tempoGiroSegundos: projeto.tempoGiroSegundos,
-      tempoMemeSegundos: projeto.tempoMemeSegundos,
       tempoTransicaoSegundos: projeto.tempoTransicaoSegundos,
       tempoFichaFinalSegundos: projeto.tempoFichaFinalSegundos,
       modoMusica: projeto.modoMusica,
@@ -104,6 +95,10 @@ async function garantirProjetos(projetos: ProjetoSalvo[]) {
       gapTickSegundos: projeto.gapTickSegundos,
       estiloSelecao: projeto.estiloSelecao,
       volumeSelecao: projeto.volumeSelecao,
+      revelacaoAtiva: projeto.revelacaoAtiva,
+      tituloRevelacao: projeto.tituloRevelacao,
+      promptRevelacao: projeto.promptRevelacao,
+      tempoRevelacaoSegundos: projeto.tempoRevelacaoSegundos,
       categorias: { create: categorias.map((categoriaId, ordem) => ({ categoriaId, ordem })) },
     };
     const existente = await prisma.roletaConfig.findFirst({ where: { nomeProjeto: projeto.nome }, orderBy: { createdAt: "asc" } });
@@ -120,7 +115,6 @@ async function escreverTrilhas() {
   const arcana = await loop("bgm-arcana.wav", 8, (t) => Math.sin(t * 220) * 0.18 + Math.sin(t * 330) * 0.1 + Math.sin(t * 110) * 0.16);
   const astral = await loop("bgm-astral.wav", 8, (t) => Math.sin(t * 440) * 0.12 + Math.sin(t * 554) * 0.08 * (0.5 + 0.5 * Math.sin(t * 3)) + Math.sin(t * 220) * 0.1);
   const marmore = await loop("bgm-marmore.wav", 8, (t) => Math.sin(t * 196) * 0.16 + Math.sin(t * 247) * 0.1 + Math.sin(t * 392) * 0.05);
-  await loop("meme-fanfarra.wav", 2.2, (t) => Math.sin(t * (520 + t * 180)) * Math.exp(-t * 0.7) * 0.45);
   const rows = [
     { nome: "Runas Arcana", ...arcana },
     { nome: "Prisma Astral", ...astral },
@@ -142,49 +136,7 @@ async function escreverTrilhas() {
   return ids;
 }
 
-async function removerDemos() {
-  await prisma.roletaConfig.deleteMany({ where: { nomeProjeto: { in: ROLETAS_DEMO } } });
-  await prisma.categoriaAtributo.deleteMany({ where: { titulo: { in: CATEGORIAS_DEMO }, roletas: { none: {} } } });
-}
-
-async function upsertMeme(meme: {
-  titulo: string;
-  arquivoUrl: string;
-  tipoMidia: TipoMidia;
-  tags: string[];
-  audioUrl: string | null;
-  defaultDurationMs: number;
-  audioDurationMs: number | null;
-}) {
-  // O seed só cria o que falta: um meme já salvo pode ter sido editado no estúdio,
-  // então ele não é sobrescrito. A única exceção é dar o áudio do catálogo a um meme que ainda não tem som.
-  const existing = await prisma.memeAsset.findFirst({ where: { titulo: meme.titulo }, orderBy: { createdAt: "asc" } });
-  if (existing) {
-    if (!existing.audioUrl && meme.audioUrl) {
-      await prisma.memeAsset.update({
-        where: { id: existing.id },
-        data: { audioUrl: meme.audioUrl, audioDurationMs: meme.audioDurationMs },
-      });
-    }
-    return;
-  }
-  const row = await prisma.memeAsset.create({
-    data: {
-      titulo: meme.titulo,
-      arquivoUrl: meme.arquivoUrl,
-      tipoMidia: meme.tipoMidia,
-      audioUrl: meme.audioUrl,
-      defaultDurationMs: meme.defaultDurationMs,
-      audioDurationMs: meme.audioDurationMs,
-    },
-  });
-  for (const nome of meme.tags) {
-    const tag = await prisma.tag.upsert({ where: { nome }, update: {}, create: { nome } });
-    await prisma.memeTag.create({ data: { memeId: row.id, tagId: tag.id } });
-  }
-}
-
-async function upsertCategoria(preset: Pick<RoletaPreset, "nome" | "icone" | "corDestaque" | "itens">) {
+async function upsertCategoria(preset: CategoriaPreset) {
   const categorias = await prisma.categoriaAtributo.findMany({
     where: { titulo: preset.nome },
     orderBy: { createdAt: "asc" },
@@ -200,7 +152,7 @@ async function upsertCategoria(preset: Pick<RoletaPreset, "nome" | "icone" | "co
   if (categoriaId) {
     await prisma.categoriaAtributo.update({
       where: { id: categoriaId },
-      data: { titulo: preset.nome, icone: preset.icone, corDestaque: preset.corDestaque },
+      data: { titulo: preset.nome, descricao: preset.descricao, icone: preset.icone, corDestaque: preset.corDestaque },
     });
     await prisma.itemAtributo.deleteMany({ where: { categoriaId } });
     await prisma.itemAtributo.createMany({ data: preset.itens.map((item) => ({ ...item, categoriaId })) });
@@ -210,6 +162,7 @@ async function upsertCategoria(preset: Pick<RoletaPreset, "nome" | "icone" | "co
   await prisma.categoriaAtributo.create({
     data: {
       titulo: preset.nome,
+      descricao: preset.descricao,
       icone: preset.icone,
       corDestaque: preset.corDestaque,
       itens: { create: preset.itens },

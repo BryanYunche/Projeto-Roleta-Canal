@@ -17,3 +17,4 @@ output/tmp
 playwright-report
 test-results
 bin
+output/prova-voz/
