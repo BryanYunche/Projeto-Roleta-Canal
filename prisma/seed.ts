@@ -3,7 +3,7 @@ import path from "node:path";
 import { PrismaClient, type EstiloSelecao, type EstiloTick, type ModoMusica, type TemaRoleta } from "@prisma/client";
 import { encodeWav } from "../src/lib/audio/wav";
 import { CATEGORIAS_CATALOGO, projetosCatalogo, resumoCatalogo, type CategoriaPreset } from "../src/lib/presets/catalogo";
-import { AVATAR_3D_PADRAO, NARRADORES_EXEMPLO, NARRADOR_PADRAO } from "../src/lib/presets/narradores";
+import { AVATAR_3D_PADRAO, AVATARES_COSMICO, NARRADORES_EXEMPLO, NARRADOR_COSMICO, NARRADOR_PADRAO } from "../src/lib/presets/narradores";
 
 const prisma = new PrismaClient();
 
@@ -23,12 +23,17 @@ async function main() {
     const existe = await prisma.narrador.findFirst({ where: { nome: exemplo.nome } });
     if (!existe) await prisma.narrador.create({ data: { nome: exemplo.nome, personalidade: exemplo.personalidade, modelo3dUrl: AVATAR_3D_PADRAO } });
   }
+  const cosmicoId = await garantirNarradorCosmico();
 
   for (const categoria of CATEGORIAS_CATALOGO) {
     await upsertCategoria(categoria);
   }
   const projetos = projetosCatalogo();
   await garantirProjetos(projetos);
+  await prisma.roletaConfig.updateMany({
+    where: { nomeProjeto: { in: projetos.map((projeto) => projeto.nome) } },
+    data: { narradorId: cosmicoId },
+  });
 
   const resumo = resumoCatalogo();
   const salvos = await prisma.roletaConfig.count({ where: { nomeProjeto: { in: projetos.map((projeto) => projeto.nome) } } });
@@ -66,6 +71,23 @@ type ProjetoSalvo = {
   tempoRevelacaoSegundos: number;
   categorias: string[];
 };
+
+async function garantirNarradorCosmico() {
+  const avatar = JSON.stringify(AVATARES_COSMICO);
+  const existe = await prisma.narrador.findFirst({ where: { nome: NARRADOR_COSMICO.nome }, orderBy: { createdAt: "asc" } });
+  if (!existe) {
+    const criado = await prisma.narrador.create({
+      data: { nome: NARRADOR_COSMICO.nome, personalidade: NARRADOR_COSMICO.personalidade, avatar, modelo3dUrl: null, motorVoz: "auto" },
+    });
+    return criado.id;
+  }
+  // As imagens vêm do repositório; a personalidade editada no estúdio permanece.
+  const atualizado = await prisma.narrador.update({
+    where: { id: existe.id },
+    data: { avatar, modelo3dUrl: null, motorVoz: "auto" },
+  });
+  return atualizado.id;
+}
 
 async function garantirProjetos(projetos: ProjetoSalvo[]) {
   for (const projeto of projetos) {

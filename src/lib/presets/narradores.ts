@@ -1,6 +1,23 @@
 /** Avatar 3D que vem com o estúdio: HairSample_Male do VRoid Studio, licença CC0. */
 export const AVATAR_3D_PADRAO = "/avatares/narrador-padrao.vrm";
 
+/** Seis expressões da coruja cósmica, recortadas do guia. O vídeo troca o arquivo conforme a fala. */
+export const AVATARES_COSMICO = {
+  neutro: "/avatares/narrador-cosmico/neutro.png",
+  hype: "/avatares/narrador-cosmico/hype.png",
+  choque: "/avatares/narrador-cosmico/choque.png",
+  rindo: "/avatares/narrador-cosmico/rindo.png",
+  triste: "/avatares/narrador-cosmico/triste.png",
+  suspense: "/avatares/narrador-cosmico/suspense.png",
+} as const;
+
+/** Coruja de cartola. Sem modelo 3D: o estúdio usa as imagens acima. A voz é a padrão (Cadu), sem gravação. */
+export const NARRADOR_COSMICO = {
+  nome: "Narrador Cósmico",
+  personalidade:
+    "Uma coruja cósmica de cartola e gravata-borboleta, guardiã de uma roleta de estrelas. Fala português claro, com calma e encanto, como quem conta um segredo do céu. Abre o giro com curiosidade, segura o suspense sem gritar e reage na medida: um brilho nos olhos quando sai algo raro, uma risada curta no absurdo e um lamento manso quando a ficha azeda. Trata quem assiste como um viajante que veio consultar as constelações.",
+} as const;
+
 /** Narrador neutro, para testar a roleta com a voz padrão e sem personagem marcante. */
 export const NARRADOR_PADRAO = {
   nome: "Narrador Padrão",

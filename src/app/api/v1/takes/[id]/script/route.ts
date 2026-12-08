@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { fail, json, options, readJson } from "@/server/http";
 import { salvarNarracao, takeJson } from "@/server/narradores";
+import { lerInterruptores } from "@/server/ajustes";
 import { ErroHttp, contextoDoTake } from "@/server/narrador/contexto";
 import { escreverRoteiro, reescreverFala } from "@/server/narrador/roteiro";
 import { falaInput } from "@/server/schemas";
@@ -24,6 +25,7 @@ export async function POST(request: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const parsed = corpo.safeParse(await readJson(request).catch(() => ({})));
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Payload inválido.");
+  if (!(await lerInterruptores()).roteiroIa) return fail("O roteiro por IA está desligado em Serviços. Escreva as falas neste take.");
   try {
     const { roleta, narrador, sim, assinatura } = await contextoDoTake(id, parsed.data.narrador_id);
     let falas: FalaNarracao[];

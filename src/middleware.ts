@@ -1,0 +1,19 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { COOKIE_ACESSO, segredoIgual, tokenDeAcesso } from "@/server/acesso";
+
+const LIVRES = new Set(["/api/v1/sessao", "/api/v1/saude"]);
+
+export function middleware(request: NextRequest) {
+  const token = tokenDeAcesso();
+  if (!token || request.method === "OPTIONS" || LIVRES.has(request.nextUrl.pathname)) return NextResponse.next();
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
+  const cookie = request.cookies.get(COOKIE_ACESSO)?.value ?? "";
+  if (segredoIgual(bearer, token) || segredoIgual(cookie, token)) return NextResponse.next();
+  return NextResponse.json(
+    { error: "Informe a chave de acesso." },
+    { status: 401, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Authorization" } },
+  );
+}
+
+export const config = { matcher: ["/api/:path*"] };

@@ -1,4 +1,5 @@
 import type { Emocao } from "@/lib/roulette/types";
+import { lerChaveArquivo } from "@/server/envArquivo";
 
 /** Voz com atuação do Google: recebe um estilo por fala e sons como risada e suspiro. */
 export const MODELO_GEMINI = "gemini-3.8-flash-tts";
@@ -37,8 +38,8 @@ function esperaPedida(response: Response, corpo: string) {
 
 /** Gera uma fala e devolve o WAV. Espera e tenta de novo no limite por minuto e em falhas passageiras. */
 export async function falarGemini(texto: string, emocao: Emocao, voz: string): Promise<Buffer> {
-  const chave = process.env.GEMINI_API_KEY;
-  if (!chave) throw new Error("Falta a chave do Gemini: coloque GEMINI_API_KEY no .env e reinicie o estúdio.");
+  const chave = await lerChaveArquivo("GEMINI_API_KEY");
+  if (!chave) throw new Error("Falta a chave do Gemini: salve a GEMINI_API_KEY em Serviços.");
   const pedido = JSON.stringify({
     model: MODELO_GEMINI,
     // O padrão da API é guardar as interações; aqui não há por quê.
@@ -80,7 +81,7 @@ export async function falarGemini(texto: string, emocao: Emocao, voz: string): P
     }
     if (limite) throw new Error("Limite do Gemini atingido. As falas prontas ficaram salvas; clique em Atualizar vozes mais tarde.");
     const detalhe = /"message":\s*"((?:[^"\\]|\\.)*)"/.exec(corpo)?.[1] ?? "";
-    if (response.status === 401 || response.status === 403 || /api key/i.test(detalhe)) throw new Error("A chave do Gemini foi recusada. Confira GEMINI_API_KEY no .env e reinicie o estúdio.");
+    if (response.status === 401 || response.status === 403 || /api key/i.test(detalhe)) throw new Error("A chave do Gemini foi recusada. Confira a GEMINI_API_KEY em Serviços.");
     throw new Error(`O Gemini respondeu com erro ${response.status}: ${detalhe.slice(0, 200)}`);
   }
 }

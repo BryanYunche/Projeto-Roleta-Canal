@@ -8,10 +8,10 @@ RUN apt-get update \
 RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
  && pip install --no-cache-dir qwen-tts soundfile
 
-# Voz padrão em português, para testar sem gravar nada (63 MB, vai dentro da imagem).
+# Voz padrão: Piper pt_BR-cadu-medium. Dataset e base (rdh) em CC0; use a cópia atual, afinada na base rdh.
 RUN pip install --no-cache-dir piper-tts==1.8.0 \
  && mkdir -p /vozes \
- && python -m piper.download_voices --data-dir /vozes pt_BR-faber-medium
+ && python -m piper.download_voices --data-dir /vozes pt_BR-cadu-medium
 
 # Boca do avatar: Rhubarb Lip Sync 1.14.0 (MIT).
 RUN python -c "import urllib.request; urllib.request.urlretrieve('https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip', '/tmp/rhubarb.zip')" \

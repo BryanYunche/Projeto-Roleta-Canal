@@ -12,6 +12,11 @@ import { opcoesDaQuery, queryDoTake } from "../src/lib/roulette/take";
 
 const args = readArgs(process.argv.slice(2));
 const base = args.base ?? "http://localhost:3000";
+const token = process.env.ROULETTE_API_TOKEN?.trim() ?? "";
+
+function cabecalhos() {
+  return token ? { Authorization: `Bearer ${token}` } : undefined;
+}
 const id = required(args.id, "--id");
 let seed = Number(args.seed ?? "1");
 const fps = Number(args.fps ?? "30");
@@ -26,13 +31,13 @@ main().catch((error) => {
 });
 
 async function main() {
-const payload = await fetch(`${base}/api/v1/roulettes/${id}`).then(async (response) => {
+const payload = await fetch(`${base}/api/v1/roulettes/${id}`, { headers: cabecalhos() }).then(async (response) => {
   if (!response.ok) throw new Error(await response.text());
   return response.json() as Promise<{ roleta: ApiRoleta; faixas?: ApiFaixa[]; curva_chance?: number }>;
 });
 
 if (args.take) {
-  const data = await fetch(`${base}/api/v1/takes/${args.take}`).then(async (response) => {
+  const data = await fetch(`${base}/api/v1/takes/${args.take}`, { headers: cabecalhos() }).then(async (response) => {
     if (!response.ok) throw new Error(await response.text());
     return response.json() as Promise<{ take: ApiTake }>;
   });
@@ -54,6 +59,7 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+  if (token) await page.context().addCookies([{ name: "roleta_acesso", value: token, url: base }]);
   await page.goto(`${base}/render-view/${id}?${args.take ? `take=${encodeURIComponent(args.take)}` : queryDoTake(seed, opcoes)}`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => window.__forge?.ready === true, undefined, { timeout: 90000 });
   for (let frame = 0; frame < frames; frame++) {

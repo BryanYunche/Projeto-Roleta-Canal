@@ -33,7 +33,7 @@ MODELO = os.environ.get("VOZ_MODELO", "Qwen/Qwen3-TTS-12Hz-0.6B-Base")
 DISPOSITIVO = os.environ.get("VOZ_DISPOSITIVO", "cpu")
 PORTA = int(os.environ.get("VOZ_PORTA", "8765"))
 RHUBARB = os.environ.get("RHUBARB", "/opt/rhubarb/rhubarb")
-VOZ_PADRAO = os.environ.get("VOZ_PADRAO", "/vozes/pt_BR-faber-medium.onnx")
+VOZ_PADRAO = os.environ.get("VOZ_PADRAO", "/vozes/pt_BR-cadu-medium.onnx")
 
 # Cada motor carrega no primeiro uso: quem só testa com a voz padrão não espera o Qwen.
 _qwen = None

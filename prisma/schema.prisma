@@ -208,8 +208,12 @@ model Take {
 }
 
 model AjusteEstudio {
-  id          Int @id @default(1)
-  curvaChance Int @default(50)
+  id          Int     @id @default(1)
+  curvaChance Int     @default(50)
+  /// Pedir o texto das falas ao Claude. Desligado, o take só aceita o que você escreve.
+  roteiroIa   Boolean @default(true)
+  /// Permitir o motor Gemini. Desligado, a voz fica no servidor local mesmo que o narrador aponte para a nuvem.
+  vozNuvem    Boolean @default(false)
 }
 
 model RoletaCategoria {

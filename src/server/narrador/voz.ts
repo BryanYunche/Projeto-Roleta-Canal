@@ -7,6 +7,7 @@ import ffmpegStatic from "ffmpeg-static";
 import type { MarcaBoca } from "@/lib/avatar/boca";
 import type { AmostraVoz, Emocao, FalaNarracao, NarradorModel } from "@/lib/roulette/types";
 import { VOZ_GEMINI_PADRAO } from "@/lib/presets/vozesGemini";
+import { lerInterruptores } from "@/server/ajustes";
 import { ATUACAO_GEMINI, MODELO_GEMINI, falarGemini } from "@/server/narrador/gemini";
 import { PERFIS_VOZ, filtroDeTom } from "@/server/narrador/perfis";
 
@@ -78,7 +79,7 @@ export function envelopeDePcm(pcm: Buffer, taxa: number) {
 }
 
 /** Voz usada quando o narrador não tem gravação (Piper, no mesmo servidor de voz). */
-const VOZ_PADRAO = "padrao:pt_BR-faber-medium";
+const VOZ_PADRAO = "padrao:pt_BR-cadu-medium";
 
 type VozNarrador = Pick<NarradorModel, "vozRefUrl" | "vozRefTexto" | "motorVoz" | "vozGemini" | "vozes">;
 
@@ -148,13 +149,18 @@ async function bocaDoAudio(mp3: Buffer): Promise<MarcaBoca[] | null> {
  */
 export async function falar(texto: string, emocao: Emocao, narrador: NarradorModel): Promise<Pick<FalaNarracao, "audioUrl" | "duracaoMs" | "envelope" | "boca">> {
   const comEmocao = narrador.motorVoz === "emocao";
-  if (narrador.motorVoz !== "gemini" && !comEmocao && narrador.vozRefUrl && !narrador.vozRefTexto) throw new Error("Falta a transcrição do áudio de referência do narrador.");
+  // Gemini ligado cobre o motor Gemini e também o “sem emoção” sem gravação própria.
+  // Sem isso a fala pede o servidor local, mesmo com a chave aceita.
+  const nuvem = (await lerInterruptores()).vozNuvem;
+  const geminiLigado = nuvem && !comEmocao && (narrador.motorVoz === "gemini" || !narrador.vozRefUrl);
+  const efetivo = geminiLigado ? { ...narrador, motorVoz: "gemini" as const } : narrador.motorVoz === "gemini" ? { ...narrador, motorVoz: "auto" as const } : narrador;
+  if (efetivo.motorVoz !== "gemini" && !comEmocao && efetivo.vozRefUrl && !efetivo.vozRefTexto) throw new Error("Falta a transcrição do áudio de referência do narrador.");
   const dir = path.join(process.cwd(), "public", "uploads", "narracao");
   await mkdir(dir, { recursive: true });
-  const chave = chaveDaFala(texto, emocao, narrador);
+  const chave = chaveDaFala(texto, emocao, efetivo);
   const mp3 = path.join(dir, `${chave}.mp3`);
   const meta = path.join(dir, `${chave}.json`);
-  const url = urlDaFala(texto, emocao, narrador);
+  const url = urlDaFala(texto, emocao, efetivo);
   if (existsSync(mp3) && existsSync(meta)) {
     const salvo = JSON.parse(await readFile(meta, "utf8")) as { duracaoMs: number; envelope: number[]; boca?: MarcaBoca[] | null };
     if (salvo.boca) return { audioUrl: url, ...salvo };
@@ -166,7 +172,7 @@ export async function falar(texto: string, emocao: Emocao, narrador: NarradorMod
 
   let wav: Buffer;
   let tom = "";
-  if (narrador.motorVoz === "gemini") {
+  if (geminiLigado) {
     wav = await falarGemini(texto, emocao, narrador.vozGemini ?? VOZ_GEMINI_PADRAO);
   } else if (comEmocao) {
     const amostra = amostraDaEmocao(emocao, narrador);

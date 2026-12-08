@@ -63,7 +63,7 @@ Na CPU, cada fala leva perto de 12× a sua duração (um take de 10 roletas tem 
 
 **Avatar 3D:** modelo VRM desenhado com [three-vrm](https://github.com/pixiv/three-vrm), com piscada, gesto e expressão por emoção e a boca sincronizada pelo [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) (modo fonético, dentro do servidor de voz). O modelo que vem no estúdio é o `HairSample_Male` do VRoid Studio, CC0. No MP4 ele se move a 15 quadros por segundo.
 
-Um narrador sem gravação usa a **voz padrão** em português ([Piper](https://github.com/OHF-Voice/piper1-gpl), voz `pt_BR-faber-medium`), que é rápida na CPU e serve para testar; ao gravar a sua voz, **Atualizar vozes** no take refaz as falas. Falas sem áudio gerado entram só como legenda, com duração estimada.
+Um narrador sem gravação usa a **voz padrão** em português ([Piper](https://github.com/OHF-Voice/piper1-gpl), voz `pt_BR-cadu-medium`, cadeia CC0), que é rápida na CPU e serve para testar; ao gravar a sua voz, **Atualizar vozes** no take refaz as falas. Falas sem áudio gerado entram só como legenda, com duração estimada.
 
 ### Roletas
 
@@ -181,14 +181,44 @@ curl -X PUT http://localhost:3000/api/v1/settings \
   -d '{"curva_chance":50}'
 ```
 
+## Galeria
+
+A aba **Galeria** lista os MP4 de `output/videos/`. Cada um toca na página e tem **Baixar MP4**. A lista também sai em `GET /api/v1/videos`. O download de um arquivo é `GET /api/v1/videos/{arquivo}`; `?inline=1` abre no navegador em vez de forçar o download.
+
+## Docker na VPS
+
+Na VPS, com Docker e o arquivo `.env` preenchido (chave da Anthropic e, se a porta estiver aberta na internet, `ROULETTE_API_TOKEN`):
+
+```bash
+git clone <url-deste-repositorio>
+cd Projeto-Roleta-Canal
+cp .env.example .env
+docker compose up -d --build
+```
+
+O estúdio fica em `http://SEU_VPS:3000`. O contêiner `voz` fala em português (Piper, ou Qwen3 quando o narrador tem uma gravação). Os vídeos, os uploads e o banco SQLite ficam em volumes. A primeira subida baixa o Chromium e, no contêiner de voz, o PyTorch.
+
 ## MCP
 
-Com a API no ar:
+Com a API no ar, neste computador:
 
 ```bash
 npx tsx mcp-server.ts --call list_roulettes
-npx tsx mcp-server.ts --call simulate_roulette '{"id":"ID","seed":42}'
+npx tsx mcp-server.ts --call list_videos
 npx tsx mcp-server.ts --call render_roulette '{"id":"ID","fps":30}'
 ```
 
-Para o protocolo MCP, rode `npx tsx mcp-server.ts`. A base é `ROULETTE_API_URL`, com padrão `http://localhost:3000`.
+Para o Cursor ou o Claude controlarem a VPS de longe, use a URL `http://SEU_VPS:3000/api/mcp`. Se `ROULETTE_API_TOKEN` estiver definida, mande o header `Authorization: Bearer SUA_CHAVE`. No Cursor, em MCP:
+
+```json
+{
+  "mcpServers": {
+    "rouletteforge": {
+      "url": "http://SEU_VPS:3000/api/mcp",
+      "headers": { "Authorization": "Bearer SUA_CHAVE" }
+    }
+  }
+}
+```
+
+Dá para, no lugar da URL, rodar o processo local apontando para a VPS: `ROULETTE_API_URL=http://SEU_VPS:3000` e `ROULETTE_API_TOKEN` no `npx tsx mcp-server.ts`. As ferramentas cobrem catálogo, take, roteiro, vozes, render e a galeria (`list_videos`, `delete_video`).

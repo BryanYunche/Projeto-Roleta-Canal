@@ -71,8 +71,15 @@
         "responses": { "200": { "description": "Caminho do MP4 e ficha usada na gravação" } }
       }
     },
+    "/api/v1/videos": {
+      "get": { "operationId": "listVideos", "summary": "Lista os MP4 da galeria", "responses": { "200": { "description": "Nome, tamanho, data e URLs de download e reprodução" } } }
+    },
     "/api/v1/videos/{filename}": {
-      "get": { "operationId": "downloadVideo", "summary": "Baixa um MP4 gerado", "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "video/mp4" } } }
+      "get": { "operationId": "downloadVideo", "summary": "Baixa um MP4 gerado. Com ?inline=1, o navegador reproduz em vez de baixar.", "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "video/mp4" } } },
+      "delete": { "operationId": "deleteVideo", "summary": "Apaga um MP4 da galeria", "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Apagado" } } }
+    },
+    "/api/mcp": {
+      "post": { "operationId": "mcp", "summary": "JSON-RPC do MCP para controlar o estúdio de longe", "responses": { "200": { "description": "Resposta JSON-RPC" } } }
     },
     "/api/v1/openapi": {
       "get": { "operationId": "openapi", "summary": "Este documento", "responses": { "200": { "description": "OpenAPI" } } }

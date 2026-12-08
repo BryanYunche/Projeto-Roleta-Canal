@@ -42,7 +42,7 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
   const [draft, setDraft] = useState<Draft>(narradores[0] ? fromApi(narradores[0]) : VAZIO);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [status, setStatus] = useState<{ voz: { modelo: string; dispositivo: string } | null; voz_url: string; claude: boolean; voz_emocao: boolean; gemini: boolean } | null>(null);
+  const [status, setStatus] = useState<{ voz: { modelo: string; dispositivo: string } | null; voz_url: string; claude: boolean; voz_emocao: boolean; gemini: boolean; voz_nuvem?: boolean } | null>(null);
   const [gravando, setGravando] = useState<"principal" | Emocao | null>(null);
   const [teste, setTeste] = useState("");
   const [audioTeste, setAudioTeste] = useState<string | null>(null);
@@ -130,7 +130,8 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
     setOcupado("teste");
     setAudioTeste(null);
     const salvo = narradores.find((narrador) => narrador.id === draft.id);
-    setMensagem(salvo?.motor_voz === "gemini" ? "Gerando com o Gemini…" : salvo?.motor_voz === "emocao" ? "Gerando com emoção… na CPU leva perto de um minuto (mais na primeira vez)." : salvo?.voz_ref_url ? "Gerando com a voz clonada… na CPU leva perto de um minuto (mais na primeira vez)." : "Gerando com a voz padrão…");
+    const pelaNuvem = Boolean(status?.voz_nuvem) && salvo?.motor_voz !== "emocao" && (salvo?.motor_voz === "gemini" || !salvo?.voz_ref_url);
+    setMensagem(pelaNuvem ? "Gerando com o Gemini…" : salvo?.motor_voz === "emocao" ? "Gerando com emoção… na CPU leva perto de um minuto (mais na primeira vez)." : salvo?.voz_ref_url ? "Gerando com a voz clonada… na CPU leva perto de um minuto (mais na primeira vez)." : "Gerando com a voz padrão…");
     try {
       const resposta = await api<{ audioUrl: string }>(`/api/v1/narrators/${draft.id}/test`, { method: "POST", body: JSON.stringify({ texto: teste || (salvo && salvo.motor_voz !== "auto" ? FRASES_EMOCAO[emocao] : ""), emocao }) });
       setAudioTeste(`${resposta.audioUrl}?t=${Date.now()}`);
@@ -164,7 +165,7 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
         ))}
         <div className="rounded-xl border border-line bg-panel p-3 text-xs text-mist">
           <p>Servidor de voz: {status?.voz ? <span className="text-green-400">no ar ({status.voz.dispositivo})</span> : <span className="text-red-300">fora do ar — rode <code>npm run voz</code></span>}</p>
-          <p className="mt-1">Roteiro (Claude): {status?.claude ? <span className="text-green-400">credencial ok</span> : <span className="text-amber-300">defina ANTHROPIC_API_KEY no .env</span>}</p>
+          <p className="mt-1">Roteiro (Claude): {status?.claude ? <span className="text-green-400">credencial ok</span> : <span className="text-amber-300">cadastre a chave em Serviços</span>}</p>
         </div>
       </aside>
 
@@ -187,7 +188,7 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
 
         <fieldset className="space-y-2 rounded-xl border border-line p-3">
           <legend className="px-1 text-sm text-ember">Voz · {draft.vozRefUrl ? "clonada da sua gravação" : "padrão"}</legend>
-          <p className="text-xs text-mist">Sem gravação, o narrador usa uma voz padrão em português, boa para testar. Para usar a sua, grave 10 a 20 s num lugar silencioso, lendo o texto abaixo com a energia que o narrador deve ter. Clone só a sua própria voz ou uma voz com autorização.</p>
+          <p className="text-xs text-mist">Sem gravação, o narrador fala pelo Gemini se ele estiver ligado em Serviços. Com o Gemini desligado, usa a voz local em português. Para usar a sua, grave 10 a 20 s num lugar silencioso, lendo o texto abaixo com a energia que o narrador deve ter. Clone só a sua própria voz ou uma voz com autorização.</p>
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={ocupado === "voz"} onClick={() => void gravar()} className={`flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ${gravando === "principal" ? "bg-red-500 text-white" : "bg-white text-ink"}`}>
               {gravando === "principal" ? <><Square size={14} /> Parar gravação</> : <><Mic size={14} /> Gravar voz</>}
@@ -235,7 +236,8 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
           </label>
           {draft.motorVoz === "gemini" && (
             <>
-              {status && !status.gemini && <p className="text-xs text-amber-200">Falta a chave: coloque GEMINI_API_KEY no .env e reinicie o estúdio.</p>}
+              {status && !status.gemini && <p className="text-xs text-amber-200">Falta a chave: salve a GEMINI_API_KEY em Serviços.</p>}
+              {status && !status.voz_nuvem && <p className="text-xs text-amber-200">O Gemini está desligado em Serviços. Ligue para esta voz sair da nuvem.</p>}
               <p className="text-xs text-mist">O texto das falas vai para o Google. Na camada grátis, ele pode ser usado para melhorar os produtos deles; na paga, não.</p>
               <label className="block text-sm text-mist">Voz
                 <select className={`mt-1 ${INPUT}`} value={draft.vozGemini} onChange={(e) => setDraft({ ...draft, vozGemini: e.target.value })}>

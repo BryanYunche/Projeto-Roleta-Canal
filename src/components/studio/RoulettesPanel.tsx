@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Clapperboard, Play } from "lucide-react";
 import { codificarPares } from "@/lib/roulette/take";
 import { api, toRoleta, type ApiCategoria, type ApiFaixa, type ApiNarrador, type ApiRoleta } from "@/lib/api";
-import { NARRADOR_PADRAO } from "@/lib/presets/narradores";
+import { NARRADOR_COSMICO, NARRADOR_PADRAO } from "@/lib/presets/narradores";
 import { estimarDuracao } from "@/lib/roulette/engine";
 import type { EstiloSelecao, EstiloTick, ModoMusica, ThemeId } from "@/lib/roulette/types";
 import { TakePanel, type Take } from "@/components/studio/TakePanel";
@@ -297,7 +297,7 @@ export function RoulettesPanel({
             gap_tick_segundos: 0.055,
             estilo_selecao: "IMPACTO",
             volume_selecao: 0.7,
-            narrador_id: (narradores.find((narrador) => narrador.nome === NARRADOR_PADRAO.nome) ?? narradores[0])?.id ?? null,
+            narrador_id: (narradores.find((narrador) => narrador.nome === NARRADOR_COSMICO.nome) ?? narradores.find((narrador) => narrador.nome === NARRADOR_PADRAO.nome) ?? narradores[0])?.id ?? null,
             revelacao_ativa: false,
             titulo_revelacao: "E o resultado é…",
             prompt_revelacao: null,

@@ -32,7 +32,7 @@ export async function POST(request: Request, ctx: Ctx) {
     return fail(error instanceof Error ? error.message : "Falha ao preparar a roleta.");
   }
 
-  const origin = new URL(request.url).origin;
+  const origin = (process.env["ROULETTE_INTERNAL_URL"] || new URL(request.url).origin).replace(/\/$/, "");
   const filename = `${slug(roleta.nomeProjeto)}-${seed}${extras.length ? `-${Date.now().toString(36)}` : ""}.mp4`;
   const arquivo = path.join(process.cwd(), "output", "videos", filename);
   const payload = {
@@ -88,7 +88,6 @@ function runRenderer(origin: string, id: string, seed: number, fps: number, arqu
   const args = ["--base", origin, "--id", id, "--seed", String(seed), "--fps", String(fps), "--out", arquivo, ...extras];
   return new Promise<{ arquivo: string; frames: number; fps: number } | null>((resolve, reject) => {
     const env = { ...process.env };
-    delete env.PLAYWRIGHT_BROWSERS_PATH;
     const child = spawn(process.execPath, [cli, "scripts/render-video.ts", ...args], {
       cwd: process.cwd(),
       env,
