@@ -12,6 +12,7 @@ services:
       VOZ_URL: http://voz:8765
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     volumes:
+      - ./.env:/app/.env
       - estudio-dados:/data
       - estudio-videos:/app/output/videos
       - estudio-uploads:/app/public/uploads

@@ -3,6 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
   serverExternalPackages: ["playwright", "ffmpeg-static", "@prisma/client", "prisma"],
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: "/uploads/:path*", destination: "/api/v1/arquivos/:path*" }],
+    };
+  },
   async headers() {
     return [
       {

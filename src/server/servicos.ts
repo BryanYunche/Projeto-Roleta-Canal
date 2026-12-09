@@ -37,9 +37,9 @@ async function lerChaves() {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const chaves = {
-    ANTHROPIC_API_KEY: lerValor(texto, "ANTHROPIC_API_KEY"),
-    GEMINI_API_KEY: lerValor(texto, "GEMINI_API_KEY"),
-    GEMINI_IMAGEM_API_KEY: lerValor(texto, "GEMINI_IMAGEM_API_KEY"),
+    ANTHROPIC_API_KEY: lerValor(texto, "ANTHROPIC_API_KEY") || process.env["ANTHROPIC_API_KEY"]?.trim() || "",
+    GEMINI_API_KEY: lerValor(texto, "GEMINI_API_KEY") || process.env["GEMINI_API_KEY"]?.trim() || "",
+    GEMINI_IMAGEM_API_KEY: lerValor(texto, "GEMINI_IMAGEM_API_KEY") || process.env["GEMINI_IMAGEM_API_KEY"]?.trim() || "",
   };
   for (const nome of CHAVES_SERVICO) {
     if (chaves[nome]) process.env[nome] = chaves[nome];
