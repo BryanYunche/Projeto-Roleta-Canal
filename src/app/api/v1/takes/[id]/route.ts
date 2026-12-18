@@ -1,5 +1,5 @@
 import { fail, json, options, readJson } from "@/server/http";
-import { getTake, takeJson, updateTake } from "@/server/narradores";
+import { deleteTake, getTake, takeJson, updateTake } from "@/server/narradores";
 import { takeSalvoInput } from "@/server/schemas";
 
 export const runtime = "nodejs";
@@ -11,6 +11,13 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_request: Request, ctx: Ctx) {
   const take = await getTake((await ctx.params).id);
   return take ? json({ take: takeJson(take) }) : fail("Take não encontrado.", 404);
+}
+
+export async function DELETE(_request: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  if (!(await getTake(id))) return fail("Take não encontrado.", 404);
+  await deleteTake(id);
+  return json({ ok: true });
 }
 
 export async function PUT(request: Request, ctx: Ctx) {

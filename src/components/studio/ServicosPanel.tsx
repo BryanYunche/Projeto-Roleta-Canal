@@ -7,7 +7,7 @@ const INPUT = "w-full rounded-lg border border-line bg-ink px-3 py-2";
 
 type Painel = {
   roteiro: { provedor: string; ligada: boolean; chave_definida: boolean; chave_fim: string | null };
-  voz: { local_no_ar: boolean; local_url: string; emocao_no_ar: boolean; emocao_url: string; nuvem_ligada: boolean; chave_definida: boolean; chave_fim: string | null };
+  voz: { local_no_ar: boolean; local_url: string; emocao_no_ar: boolean; emocao_url: string; kokoro_no_ar: boolean; kokoro_url: string; nuvem_ligada: boolean; chave_definida: boolean; chave_fim: string | null };
   imagem: { provedor: string; chave_definida: boolean; chave_fim: string | null };
   ciclo: { provedor: string | null; local: boolean; url: string };
 };
@@ -99,7 +99,7 @@ export function ServicosPanel() {
           <div>
             <h3 className="text-sm text-ember">Voz</h3>
             <p className="mt-1 max-w-xl text-xs text-mist">
-              Servidor local ({painel.voz.local_url}): {painel.voz.local_no_ar ? "no ar" : "fora do ar — rode npm run voz"}. Emoção local ({painel.voz.emocao_url}): {painel.voz.emocao_no_ar ? "no ar" : "desligada"}.
+              Servidor local ({painel.voz.local_url}): {painel.voz.local_no_ar ? "no ar" : "fora do ar — rode npm run voz"}. Kokoro ({painel.voz.kokoro_url}): {painel.voz.kokoro_no_ar ? "no ar" : "desligado — rode npm run voz:kokoro"}. Emoção local ({painel.voz.emocao_url}): {painel.voz.emocao_no_ar ? "no ar" : "desligada"}.
               Com o Gemini ligado, narrador sem gravação própria fala por esta chave. Desligado, a voz volta para esta máquina.
             </p>
           </div>
@@ -144,7 +144,7 @@ export function ServicosPanel() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm text-ember">Ciclo automático</h3>
-            <p className="mt-1 max-w-xl text-xs text-mist">Não há uma IA operadora nem a chave dela. Sorteio, painel e MP4 rodam neste computador. Quem fala com o estúdio de fora usa {painel.ciclo.url}.</p>
+            <p className="mt-1 max-w-xl text-xs text-mist">Sorteio, painel e MP4 rodam neste computador. Outra IA opera o mesmo estúdio pelo MCP em {painel.ciclo.url}/api/mcp: chaves, roletas, takes, render e a galeria.</p>
           </div>
           <EstadoLocal />
         </div>

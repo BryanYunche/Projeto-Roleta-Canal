@@ -21,6 +21,8 @@
     "test:narracao": "tsx src/lib/roulette/narracao.test.ts && tsx src/server/narrador/roteiro.test.ts",
     "voz:emocao": "docker run --rm --name roleta-voz-emocao -p 127.0.0.1:8766:8766 -v roleta-voz-hf:/hf roleta-voz-emocao:latest",
     "voz:emocao:build": "docker build -t roleta-voz-emocao:latest scripts/voz-emocao",
+    "voz:kokoro": "docker run --rm --name roleta-voz-kokoro -p 127.0.0.1:8767:8767 roleta-voz-kokoro:latest",
+    "voz:kokoro:build": "docker build -t roleta-voz-kokoro:latest scripts/voz-kokoro",
     "test:avatar": "tsx src/lib/avatar/avatar.test.ts"
   },
   "prisma": {

@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { lerInterruptores, salvarInterruptor } from "@/server/ajustes";
 import { lerValor } from "@/server/envArquivo";
-import { VOZ_EMOCAO_URL, VOZ_URL, vozDisponivel, vozEmocaoDisponivel } from "@/server/narrador/voz";
+import { VOZ_EMOCAO_URL, VOZ_KOKORO_URL, VOZ_URL, kokoroDisponivel, vozDisponivel, vozEmocaoDisponivel } from "@/server/narrador/voz";
 
 const ARQUIVO_ENV = path.join(process.cwd(), ".env");
 
@@ -64,7 +64,7 @@ export async function gravarChave(nome: ChaveServico, valor: string) {
 }
 
 export async function painelServicos() {
-  const [interruptores, voz, emocao, chaves] = await Promise.all([lerInterruptores(), vozDisponivel(), vozEmocaoDisponivel(), lerChaves()]);
+  const [interruptores, voz, emocao, kokoro, chaves] = await Promise.all([lerInterruptores(), vozDisponivel(), vozEmocaoDisponivel(), kokoroDisponivel(), lerChaves()]);
   const claude = chaves.ANTHROPIC_API_KEY;
   const gemini = chaves.GEMINI_API_KEY;
   const imagem = chaves.GEMINI_IMAGEM_API_KEY;
@@ -80,6 +80,8 @@ export async function painelServicos() {
       local_url: VOZ_URL,
       emocao_no_ar: emocao,
       emocao_url: VOZ_EMOCAO_URL,
+      kokoro_no_ar: Boolean(kokoro),
+      kokoro_url: VOZ_KOKORO_URL,
       nuvem_ligada: interruptores.vozNuvem,
       chave_definida: gemini.length > 0,
       chave_fim: fimDaChave(gemini),

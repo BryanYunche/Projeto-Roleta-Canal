@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "roleta": {
+      "command": "node",
+      "args": [
+        "C:/Users/estud/OneDrive/Documentos/Repositórios/Projeto-Roleta-Canal/node_modules/tsx/dist/cli.mjs",
+        "C:/Users/estud/OneDrive/Documentos/Repositórios/Projeto-Roleta-Canal/mcp-server.ts"
+      ],
+      "env": {
+        "ROULETTE_API_URL": "http://127.0.0.1:3000"
+      }
+    }
+  }
+}

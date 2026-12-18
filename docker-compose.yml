@@ -10,6 +10,7 @@ services:
       ROULETTE_API_URL: http://127.0.0.1:3000
       ROULETTE_INTERNAL_URL: http://127.0.0.1:3000
       VOZ_URL: http://voz:8765
+      VOZ_KOKORO_URL: http://kokoro:8767
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     volumes:
       - ./.env:/app/.env
@@ -19,6 +20,11 @@ services:
     shm_size: "2gb"
     depends_on:
       - voz
+      - kokoro
+    restart: unless-stopped
+
+  kokoro:
+    build: ./scripts/voz-kokoro
     restart: unless-stopped
 
   voz:

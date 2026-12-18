@@ -1,6 +1,6 @@
 import { tokenDeAcesso } from "@/server/acesso";
 import { options } from "@/server/http";
-import { responderMcp } from "@/server/mcp";
+import { responderMcp, tools } from "@/server/mcp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +35,7 @@ export function GET() {
   return Response.json({
     nome: "rouletteforge",
     mcp: "/api/mcp",
+    ferramentas: tools.map((ferramenta) => ferramenta.name),
     uso: "No Cursor, cadastre a URL desta rota e, se a VPS tiver ROULETTE_API_TOKEN, o header Authorization: Bearer.",
   });
 }

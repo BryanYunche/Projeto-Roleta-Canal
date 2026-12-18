@@ -180,10 +180,12 @@ model Narrador {
   avatar       String         @default("{}")
   /// Modelo VRM do avatar 3D.
   modelo3dUrl  String?
-  /// auto (clone se houver gravação, senão voz padrão), gemini ou emocao (Chatterbox).
+  /// auto (clone se houver gravação, senão voz padrão), kokoro, gemini ou emocao (Chatterbox).
   motorVoz     String         @default("auto")
   /// Voz pronta do Gemini TTS.
   vozGemini    String         @default("Puck")
+  /// Voz pronta do Kokoro em português (pf_dora, pm_alex, pm_santa).
+  vozKokoro    String         @default("pf_dora")
   /// JSON emoção -> { url, texto }: amostras de voz gravadas por emoção.
   vozes        String         @default("{}")
   createdAt    DateTime       @default(now())

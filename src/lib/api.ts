@@ -11,6 +11,7 @@ export type ApiNarrador = {
   modelo3d_url?: string | null;
   motor_voz?: MotorVoz;
   voz_gemini?: string;
+  voz_kokoro?: string;
   vozes?: Partial<Record<Emocao, AmostraVoz>>;
 };
 
@@ -25,6 +26,7 @@ export function toNarrador(narrador: ApiNarrador): NarradorModel {
     modelo3dUrl: narrador.modelo3d_url ?? null,
     motorVoz: narrador.motor_voz ?? "auto",
     vozGemini: narrador.voz_gemini,
+    vozKokoro: narrador.voz_kokoro,
     vozes: narrador.vozes ?? {},
   };
 }

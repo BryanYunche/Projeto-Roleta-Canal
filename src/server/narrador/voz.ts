@@ -7,6 +7,7 @@ import ffmpegStatic from "ffmpeg-static";
 import type { MarcaBoca } from "@/lib/avatar/boca";
 import type { AmostraVoz, Emocao, FalaNarracao, NarradorModel } from "@/lib/roulette/types";
 import { VOZ_GEMINI_PADRAO } from "@/lib/presets/vozesGemini";
+import { VOZ_KOKORO_PADRAO } from "@/lib/presets/vozesKokoro";
 import { lerInterruptores } from "@/server/ajustes";
 import { ATUACAO_GEMINI, MODELO_GEMINI, falarGemini } from "@/server/narrador/gemini";
 import { PERFIS_VOZ, filtroDeTom } from "@/server/narrador/perfis";
@@ -15,6 +16,8 @@ import { PERFIS_VOZ, filtroDeTom } from "@/server/narrador/perfis";
 export const VOZ_URL = process.env.VOZ_URL || "http://127.0.0.1:8765";
 /** Voz com emoção (scripts/voz-emocao, Chatterbox pt-BR). */
 export const VOZ_EMOCAO_URL = process.env.VOZ_EMOCAO_URL || "http://127.0.0.1:8766";
+/** Voz pronta em português (scripts/voz-kokoro, Kokoro-82M). */
+export const VOZ_KOKORO_URL = process.env.VOZ_KOKORO_URL || "http://127.0.0.1:8767";
 const PASSO_ENVELOPE_MS = 50;
 
 export class VozIndisponivel extends Error {}
@@ -60,6 +63,15 @@ export async function vozEmocaoDisponivel() {
   }
 }
 
+export async function kokoroDisponivel() {
+  try {
+    const response = await fetch(`${VOZ_KOKORO_URL}/saude`, { signal: AbortSignal.timeout(3000) });
+    return response.ok ? ((await response.json()) as { ok: boolean; modelo: string; dispositivo: string; vozes?: string[] }) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Volume a cada 50 ms (0 a 1, normalizado pelo pico) a partir de PCM 16 bits mono. */
 export function envelopeDePcm(pcm: Buffer, taxa: number) {
   const amostrasPorPasso = Math.max(1, Math.round((taxa * PASSO_ENVELOPE_MS) / 1000));
@@ -81,7 +93,7 @@ export function envelopeDePcm(pcm: Buffer, taxa: number) {
 /** Voz usada quando o narrador não tem gravação (Piper, no mesmo servidor de voz). */
 const VOZ_PADRAO = "padrao:pt_BR-cadu-medium";
 
-type VozNarrador = Pick<NarradorModel, "vozRefUrl" | "vozRefTexto" | "motorVoz" | "vozGemini" | "vozes">;
+type VozNarrador = Pick<NarradorModel, "vozRefUrl" | "vozRefTexto" | "motorVoz" | "vozGemini" | "vozKokoro" | "vozes">;
 
 /** Amostra de voz da emoção: a gravada para ela, senão a neutra, senão a gravação principal. */
 export function amostraDaEmocao(emocao: Emocao, narrador: VozNarrador): AmostraVoz | null {
@@ -93,13 +105,15 @@ export function amostraDaEmocao(emocao: Emocao, narrador: VozNarrador): AmostraV
 /** Chave do cache: a mesma fala com a mesma voz (e, no motor com emoção, a mesma emoção) não é gerada de novo. */
 export function chaveDaFala(texto: string, emocao: Emocao, narrador: VozNarrador) {
   const voz =
-    narrador.motorVoz === "emocao"
-      ? `emocao\n${amostraDaEmocao(emocao, narrador)?.url ?? "embutida"}\n${JSON.stringify(PERFIS_VOZ[emocao])}`
-      : narrador.motorVoz === "gemini"
-        ? `gemini\n${MODELO_GEMINI}\n${narrador.vozGemini ?? VOZ_GEMINI_PADRAO}\n${JSON.stringify(ATUACAO_GEMINI[emocao])}`
-      : narrador.vozRefUrl
-        ? `${narrador.vozRefUrl}\n${narrador.vozRefTexto}`
-        : VOZ_PADRAO;
+    narrador.motorVoz === "kokoro"
+      ? `kokoro\n${narrador.vozKokoro ?? VOZ_KOKORO_PADRAO}`
+      : narrador.motorVoz === "emocao"
+        ? `emocao\n${amostraDaEmocao(emocao, narrador)?.url ?? "embutida"}\n${JSON.stringify(PERFIS_VOZ[emocao])}`
+        : narrador.motorVoz === "gemini"
+          ? `gemini\n${MODELO_GEMINI}\n${narrador.vozGemini ?? VOZ_GEMINI_PADRAO}\n${JSON.stringify(ATUACAO_GEMINI[emocao])}`
+          : narrador.vozRefUrl
+            ? `${narrador.vozRefUrl}\n${narrador.vozRefTexto}`
+            : VOZ_PADRAO;
   return createHash("sha1").update(`${voz}\n${texto.trim()}`).digest("hex").slice(0, 20);
 }
 
@@ -149,12 +163,13 @@ async function bocaDoAudio(mp3: Buffer): Promise<MarcaBoca[] | null> {
  */
 export async function falar(texto: string, emocao: Emocao, narrador: NarradorModel): Promise<Pick<FalaNarracao, "audioUrl" | "duracaoMs" | "envelope" | "boca">> {
   const comEmocao = narrador.motorVoz === "emocao";
+  const kokoro = narrador.motorVoz === "kokoro";
   // Gemini ligado cobre o motor Gemini e também o “sem emoção” sem gravação própria.
-  // Sem isso a fala pede o servidor local, mesmo com a chave aceita.
+  // Kokoro é local e não cai na nuvem.
   const nuvem = (await lerInterruptores()).vozNuvem;
-  const geminiLigado = nuvem && !comEmocao && (narrador.motorVoz === "gemini" || !narrador.vozRefUrl);
+  const geminiLigado = nuvem && !comEmocao && !kokoro && (narrador.motorVoz === "gemini" || !narrador.vozRefUrl);
   const efetivo = geminiLigado ? { ...narrador, motorVoz: "gemini" as const } : narrador.motorVoz === "gemini" ? { ...narrador, motorVoz: "auto" as const } : narrador;
-  if (efetivo.motorVoz !== "gemini" && !comEmocao && efetivo.vozRefUrl && !efetivo.vozRefTexto) throw new Error("Falta a transcrição do áudio de referência do narrador.");
+  if (!kokoro && efetivo.motorVoz !== "gemini" && !comEmocao && efetivo.vozRefUrl && !efetivo.vozRefTexto) throw new Error("Falta a transcrição do áudio de referência do narrador.");
   const dir = path.join(process.cwd(), "public", "uploads", "narracao");
   await mkdir(dir, { recursive: true });
   const chave = chaveDaFala(texto, emocao, efetivo);
@@ -172,7 +187,9 @@ export async function falar(texto: string, emocao: Emocao, narrador: NarradorMod
 
   let wav: Buffer;
   let tom = "";
-  if (geminiLigado) {
+  if (kokoro) {
+    wav = await pedirVoz(VOZ_KOKORO_URL, { texto, voz: narrador.vozKokoro ?? VOZ_KOKORO_PADRAO }, "npm run voz:kokoro");
+  } else if (geminiLigado) {
     wav = await falarGemini(texto, emocao, narrador.vozGemini ?? VOZ_GEMINI_PADRAO);
   } else if (comEmocao) {
     const amostra = amostraDaEmocao(emocao, narrador);

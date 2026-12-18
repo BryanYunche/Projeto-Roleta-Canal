@@ -75,8 +75,9 @@ export const narradorInput = z.object({
   voz_ref_texto: z.string().trim().max(1000).nullable().optional(),
   avatar: z.record(emocao, z.string().trim().max(500)).optional(),
   modelo3d_url: z.string().trim().max(500).nullable().optional(),
-  motor_voz: z.enum(["auto", "gemini", "emocao"]).default("auto"),
+  motor_voz: z.enum(["auto", "kokoro", "gemini", "emocao"]).default("auto"),
   voz_gemini: z.string().trim().min(1).max(60).default("Puck"),
+  voz_kokoro: z.string().trim().min(1).max(40).default("pf_dora"),
   vozes: z.record(emocao, z.object({ url: z.string().trim().min(1).max(500), texto: z.string().trim().max(1000).default("") })).optional(),
 });
 

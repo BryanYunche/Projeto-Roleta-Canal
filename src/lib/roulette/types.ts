@@ -95,7 +95,7 @@ export type Narracao = {
   assinatura: string;
 };
 
-export const MOTORES_VOZ = ["auto", "gemini", "emocao"] as const;
+export const MOTORES_VOZ = ["auto", "kokoro", "gemini", "emocao"] as const;
 export type MotorVoz = (typeof MOTORES_VOZ)[number];
 export type AmostraVoz = { url: string; texto: string };
 
@@ -110,6 +110,8 @@ export type NarradorModel = {
   modelo3dUrl?: string | null;
   motorVoz?: MotorVoz;
   vozGemini?: string;
+  /** Id da voz Kokoro em português (pf_dora, pm_alex, pm_santa). */
+  vozKokoro?: string;
   /** Amostras de voz por emoção, usadas pelo motor com emoção. */
   vozes?: Partial<Record<Emocao, AmostraVoz>>;
 };

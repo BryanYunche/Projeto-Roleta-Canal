@@ -97,5 +97,8 @@ assert.equal(textoParaGemini("Olha <scream> isso", "neutro"), "Olha scream isso"
 const gem = { motorVoz: "gemini" as const, vozGemini: "Puck", vozRefUrl: null, vozRefTexto: null, vozes: {} };
 assert.notEqual(chaveDaFala("Olá", "rindo", gem), chaveDaFala("Olá", "triste", gem));
 assert.notEqual(chaveDaFala("Olá", "rindo", gem), chaveDaFala("Olá", "rindo", { ...gem, vozGemini: "Fenrir" }));
+const kokoro = { motorVoz: "kokoro" as const, vozKokoro: "pf_dora", vozRefUrl: null, vozRefTexto: null, vozes: {} };
+assert.equal(chaveDaFala("Olá", "rindo", kokoro), chaveDaFala("Olá", "triste", kokoro));
+assert.notEqual(chaveDaFala("Olá", "rindo", kokoro), chaveDaFala("Olá", "rindo", { ...kokoro, vozKokoro: "pm_alex" }));
 
 console.log("roteiro ok");

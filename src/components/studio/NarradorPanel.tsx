@@ -6,6 +6,7 @@ import { api, type ApiNarrador } from "@/lib/api";
 import { EMOCOES, type AmostraVoz, type Emocao, type MotorVoz } from "@/lib/roulette/types";
 import { AvatarPrevia } from "@/components/studio/AvatarPrevia";
 import { VOZES_GEMINI, VOZ_GEMINI_PADRAO } from "@/lib/presets/vozesGemini";
+import { VOZES_KOKORO, VOZ_KOKORO_PADRAO } from "@/lib/presets/vozesKokoro";
 import { AVATAR_3D_PADRAO, NARRADORES_EXEMPLO, NARRADOR_PADRAO } from "@/lib/presets/narradores";
 
 const INPUT = "w-full rounded-lg border border-line bg-ink px-3 py-2";
@@ -30,19 +31,19 @@ const FRASES_EMOCAO: Record<Emocao, string> = {
 const FRASE_REFERENCIA =
   "Olá! Eu sou o narrador deste canal. Hoje a roleta vai decidir tudo, e eu vou reagir a cada resultado. Será que vai cair algo raro? Bora descobrir juntos!";
 
-type Draft = { id?: string; nome: string; personalidade: string; vozRefUrl: string; vozRefTexto: string; avatar: Partial<Record<Emocao, string>>; modelo3dUrl: string; motorVoz: MotorVoz; vozGemini: string; vozes: Partial<Record<Emocao, AmostraVoz>> };
+type Draft = { id?: string; nome: string; personalidade: string; vozRefUrl: string; vozRefTexto: string; avatar: Partial<Record<Emocao, string>>; modelo3dUrl: string; motorVoz: MotorVoz; vozGemini: string; vozKokoro: string; vozes: Partial<Record<Emocao, AmostraVoz>> };
 
-const VAZIO: Draft = { nome: "", personalidade: "", vozRefUrl: "", vozRefTexto: "", avatar: {}, modelo3dUrl: AVATAR_3D_PADRAO, motorVoz: "auto", vozGemini: VOZ_GEMINI_PADRAO, vozes: {} };
+const VAZIO: Draft = { nome: "", personalidade: "", vozRefUrl: "", vozRefTexto: "", avatar: {}, modelo3dUrl: AVATAR_3D_PADRAO, motorVoz: "auto", vozGemini: VOZ_GEMINI_PADRAO, vozKokoro: VOZ_KOKORO_PADRAO, vozes: {} };
 
 function fromApi(narrador: ApiNarrador): Draft {
-  return { id: narrador.id, nome: narrador.nome, personalidade: narrador.personalidade, vozRefUrl: narrador.voz_ref_url ?? "", vozRefTexto: narrador.voz_ref_texto ?? "", avatar: narrador.avatar ?? {}, modelo3dUrl: narrador.modelo3d_url ?? "", motorVoz: narrador.motor_voz ?? "auto", vozGemini: narrador.voz_gemini ?? VOZ_GEMINI_PADRAO, vozes: narrador.vozes ?? {} };
+  return { id: narrador.id, nome: narrador.nome, personalidade: narrador.personalidade, vozRefUrl: narrador.voz_ref_url ?? "", vozRefTexto: narrador.voz_ref_texto ?? "", avatar: narrador.avatar ?? {}, modelo3dUrl: narrador.modelo3d_url ?? "", motorVoz: narrador.motor_voz ?? "auto", vozGemini: narrador.voz_gemini ?? VOZ_GEMINI_PADRAO, vozKokoro: narrador.voz_kokoro ?? VOZ_KOKORO_PADRAO, vozes: narrador.vozes ?? {} };
 }
 
 export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrador[]; onChange: () => Promise<void> }) {
   const [draft, setDraft] = useState<Draft>(narradores[0] ? fromApi(narradores[0]) : VAZIO);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
-  const [status, setStatus] = useState<{ voz: { modelo: string; dispositivo: string } | null; voz_url: string; claude: boolean; voz_emocao: boolean; gemini: boolean; voz_nuvem?: boolean } | null>(null);
+  const [status, setStatus] = useState<{ voz: { modelo: string; dispositivo: string } | null; voz_url: string; claude: boolean; voz_emocao: boolean; kokoro?: boolean; gemini: boolean; voz_nuvem?: boolean } | null>(null);
   const [gravando, setGravando] = useState<"principal" | Emocao | null>(null);
   const [teste, setTeste] = useState("");
   const [audioTeste, setAudioTeste] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
     setMensagem(null);
     setOcupado("salvar");
     try {
-      const corpo = JSON.stringify({ nome: draft.nome, personalidade: draft.personalidade, voz_ref_url: draft.vozRefUrl || null, voz_ref_texto: draft.vozRefTexto || null, avatar: draft.avatar, modelo3d_url: draft.modelo3dUrl || null, motor_voz: draft.motorVoz, voz_gemini: draft.vozGemini, vozes: draft.vozes });
+      const corpo = JSON.stringify({ nome: draft.nome, personalidade: draft.personalidade, voz_ref_url: draft.vozRefUrl || null, voz_ref_texto: draft.vozRefTexto || null, avatar: draft.avatar, modelo3d_url: draft.modelo3dUrl || null, motor_voz: draft.motorVoz, voz_gemini: draft.vozGemini, voz_kokoro: draft.vozKokoro, vozes: draft.vozes });
       const salvo = draft.id
         ? await api<{ narrador: ApiNarrador }>(`/api/v1/narrators/${draft.id}`, { method: "PUT", body: corpo })
         : await api<{ narrador: ApiNarrador }>("/api/v1/narrators", { method: "POST", body: corpo });
@@ -130,8 +131,8 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
     setOcupado("teste");
     setAudioTeste(null);
     const salvo = narradores.find((narrador) => narrador.id === draft.id);
-    const pelaNuvem = Boolean(status?.voz_nuvem) && salvo?.motor_voz !== "emocao" && (salvo?.motor_voz === "gemini" || !salvo?.voz_ref_url);
-    setMensagem(pelaNuvem ? "Gerando com o Gemini…" : salvo?.motor_voz === "emocao" ? "Gerando com emoção… na CPU leva perto de um minuto (mais na primeira vez)." : salvo?.voz_ref_url ? "Gerando com a voz clonada… na CPU leva perto de um minuto (mais na primeira vez)." : "Gerando com a voz padrão…");
+    const pelaNuvem = Boolean(status?.voz_nuvem) && salvo?.motor_voz !== "emocao" && salvo?.motor_voz !== "kokoro" && (salvo?.motor_voz === "gemini" || !salvo?.voz_ref_url);
+    setMensagem(salvo?.motor_voz === "kokoro" ? "Gerando com o Kokoro…" : pelaNuvem ? "Gerando com o Gemini…" : salvo?.motor_voz === "emocao" ? "Gerando com emoção… na CPU leva perto de um minuto (mais na primeira vez)." : salvo?.voz_ref_url ? "Gerando com a voz clonada… na CPU leva perto de um minuto (mais na primeira vez)." : "Gerando com a voz padrão…");
     try {
       const resposta = await api<{ audioUrl: string }>(`/api/v1/narrators/${draft.id}/test`, { method: "POST", body: JSON.stringify({ texto: teste || (salvo && salvo.motor_voz !== "auto" ? FRASES_EMOCAO[emocao] : ""), emocao }) });
       setAudioTeste(`${resposta.audioUrl}?t=${Date.now()}`);
@@ -226,14 +227,26 @@ export function NarradorPanel({ narradores, onChange }: { narradores: ApiNarrado
         </fieldset>
 
         <fieldset className="space-y-2 rounded-xl border border-line p-3">
-          <legend className="px-1 text-sm text-ember">Voz com emoção</legend>
+          <legend className="px-1 text-sm text-ember">Motor da voz</legend>
           <label className="block text-sm text-mist">Motor da voz
             <select className={`mt-1 ${INPUT}`} value={draft.motorVoz} onChange={(e) => setDraft({ ...draft, motorVoz: e.target.value as MotorVoz })}>
               <option value="auto">Sem emoção: voz padrão ou a sua clonada</option>
+              <option value="kokoro">Kokoro: voz pronta em português, rápida na CPU</option>
               <option value="gemini">Gemini: atua conforme a emoção de cada fala</option>
               <option value="emocao">Chatterbox local (experimental, lento)</option>
             </select>
           </label>
+          {draft.motorVoz === "kokoro" && (
+            <>
+              {status && !status.kokoro && <p className="text-xs text-amber-200">O servidor está desligado: rode npm run voz:kokoro (antes, npm run voz:kokoro:build uma vez).</p>}
+              <p className="text-xs text-mist">O Kokoro fala português neste computador, sem chave e sem clonar a sua voz. A primeira fala carrega o modelo; as seguintes saem rápido.</p>
+              <label className="block text-sm text-mist">Voz
+                <select className={`mt-1 ${INPUT}`} value={draft.vozKokoro} onChange={(e) => setDraft({ ...draft, vozKokoro: e.target.value })}>
+                  {VOZES_KOKORO.map(([nome, jeito]) => <option key={nome} value={nome}>{nome} — {jeito}</option>)}
+                </select>
+              </label>
+            </>
+          )}
           {draft.motorVoz === "gemini" && (
             <>
               {status && !status.gemini && <p className="text-xs text-amber-200">Falta a chave: salve a GEMINI_API_KEY em Serviços.</p>}

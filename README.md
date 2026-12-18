@@ -57,7 +57,16 @@ npm run voz:build   # uma vez: baixa PyTorch (CPU) e o qwen-tts (~3,4 GB)
 npm run voz         # sobe em http://127.0.0.1:8765 (o modelo baixa na primeira vez)
 ```
 
-Na CPU, cada fala leva perto de 12× a sua duração (um take de 10 roletas tem umas 22 falas: ~15 min). Para acelerar, rode o mesmo `scripts/voz/servidor.py` numa máquina com GPU (`VOZ_DISPOSITIVO=cuda:0`, PyTorch com CUDA) e aponte `VOZ_URL` para ela. **Voz com atuação (Gemini):** no narrador, escolha o motor Gemini e uma das 30 vozes. Cada fala leva uma direção de atuação conforme a emoção, além de sons como risada e suspiro (`src/server/narrador/gemini.ts`). Precisa de `GEMINI_API_KEY` no `.env`; o texto das falas vai para o Google.
+Na CPU, cada fala leva perto de 12× a sua duração (um take de 10 roletas tem umas 22 falas: ~15 min). Para acelerar, rode o mesmo `scripts/voz/servidor.py` numa máquina com GPU (`VOZ_DISPOSITIVO=cuda:0`, PyTorch com CUDA) e aponte `VOZ_URL` para ela.
+
+**Kokoro (voz pronta, rápida):** no narrador, escolha o motor Kokoro e uma das vozes em português (`pf_dora`, `pm_alex`, `pm_santa`). O modelo é o Kokoro-82M, roda nesta máquina e não clona a sua voz nem manda o texto para fora.
+
+```bash
+npm run voz:kokoro:build   # uma vez: baixa o ONNX (~310 MB)
+npm run voz:kokoro         # sobe em http://127.0.0.1:8767
+```
+
+**Voz com atuação (Gemini):** no narrador, escolha o motor Gemini e uma das 30 vozes. Cada fala leva uma direção de atuação conforme a emoção, além de sons como risada e suspiro (`src/server/narrador/gemini.ts`). Precisa de `GEMINI_API_KEY` no `.env`; o texto das falas vai para o Google.
 
 **Voz com emoção local (experimental):** em `scripts/voz-emocao/`, o [Chatterbox](https://github.com/resemble-ai/chatterbox) com os pesos pt-BR muda a interpretação conforme a emoção da fala. Grave uma amostra por emoção na aba Narrador. Rode `npm run voz:emocao:build` uma vez e depois `npm run voz:emocao` (porta 8766, pico de ~7 GB de memória, cerca de 12× o tempo da fala na CPU). O áudio leva uma marca d'água inaudível.
 
@@ -208,6 +217,8 @@ npx tsx mcp-server.ts --call list_videos
 npx tsx mcp-server.ts --call render_roulette '{"id":"ID","fps":30}'
 ```
 
+O arquivo para outras IAs é o [roleta-mcp.json](roleta-mcp.json), na raiz do projeto. Copie o bloco `mcpServers` para a configuração de MCP do cliente (Claude Desktop, outro Cursor, Cline, Windsurf). O estúdio precisa estar no ar em `http://127.0.0.1:3000`. A chave, se existir no `.env`, o processo lê sozinho. Não cole a chave dentro do JSON.
+
 Para o Cursor ou o Claude controlarem a VPS de longe, use a URL `http://SEU_VPS:3000/api/mcp`. Se `ROULETTE_API_TOKEN` estiver definida, mande o header `Authorization: Bearer SUA_CHAVE`. No Cursor, em MCP:
 
 ```json
@@ -221,4 +232,17 @@ Para o Cursor ou o Claude controlarem a VPS de longe, use a URL `http://SEU_VPS:
 }
 ```
 
-Dá para, no lugar da URL, rodar o processo local apontando para a VPS: `ROULETTE_API_URL=http://SEU_VPS:3000` e `ROULETTE_API_TOKEN` no `npx tsx mcp-server.ts`. As ferramentas cobrem catálogo, take, roteiro, vozes, render e a galeria (`list_videos`, `delete_video`).
+Dá para, no lugar da URL, rodar o processo local apontando para a VPS: `ROULETTE_API_URL=http://SEU_VPS:3000` e `ROULETTE_API_TOKEN` no `npx tsx mcp-server.ts`.
+
+As ferramentas cobrem o que o painel faz:
+
+| Grupo | Ferramentas |
+| --- | --- |
+| Relatório | `studio_report`, `health`, `list_roulettes`, `get_roulette`, `list_videos`, `list_media`, `list_takes` |
+| Credenciais | `save_credential`, `delete_credential`, `test_connection`, `set_services`, `list_services` |
+| Catálogo | atributos, faixas, roletas, curva (`get_settings`, `update_settings`), simular e renderizar |
+| Narrador | criar, editar, apagar, testar voz (inclusive Kokoro), status dos motores |
+| Take | criar, ler, editar falas, apagar, roteiro e gerar vozes |
+| Mídia | `upload_file`, `download_media` (com `destino` grava o arquivo na máquina do MCP), `delete_video`, `delete_media` |
+
+`save_credential` com `nome` `claude`, `voz` ou `imagem` grava a chave. `delete_credential` apaga. `test_connection` confere se o serviço aceita. `download_media` aceita o nome do MP4 ou o caminho `narracao/arquivo.mp3`.

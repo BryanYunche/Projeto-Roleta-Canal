@@ -11,8 +11,24 @@
  *   npx tsx mcp-server.ts --call list_videos
  *   npx tsx mcp-server.ts --call simulate_roulette '{"id":"..."}'
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import { lerValor } from "./src/server/envArquivo.ts";
 import { callTool, responderMcp } from "./src/server/mcp.ts";
+
+const raiz = path.dirname(fileURLToPath(import.meta.url));
+try {
+  const texto = readFileSync(path.join(raiz, ".env"), "utf8");
+  for (const nome of ["ROULETTE_API_URL", "ROULETTE_API_TOKEN"]) {
+    if (process.env[nome]?.trim()) continue;
+    const valor = lerValor(texto, nome);
+    if (valor) process.env[nome] = valor;
+  }
+} catch {
+  // Sem .env, o padrão é o estúdio nesta máquina.
+}
 
 const base = (process.env.ROULETTE_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const token = process.env.ROULETTE_API_TOKEN?.trim() ?? "";
