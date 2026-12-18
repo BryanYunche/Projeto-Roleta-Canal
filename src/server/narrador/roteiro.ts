@@ -126,6 +126,19 @@ export function falasDoRoteiro(roteiro: RoteiroBruto): FalaNarracao[] {
   ];
 }
 
+/** Esqueleto vazio do take: abertura, antecipação e reação por giro, e o final. Para escrever à mão. */
+export function esqueletoFalas(giros: number): FalaNarracao[] {
+  const n = Math.max(0, Math.floor(giros));
+  return [
+    { momento: "abertura", texto: "", emocao: "neutro" },
+    ...Array.from({ length: n }, (_, index) => [
+      { momento: "antecipacao" as const, index, texto: "", emocao: "suspense" as const },
+      { momento: "reacao" as const, index, texto: "", emocao: "neutro" as const },
+    ]).flat(),
+    { momento: "final", texto: "", emocao: "neutro" },
+  ];
+}
+
 function textoDaResposta(response: Anthropic.Beta.BetaMessage) {
   if (response.stop_reason === "refusal") throw new Error("O Claude recusou escrever esse roteiro. Tente mudar a personalidade do narrador ou os textos da roleta.");
   if (response.stop_reason === "max_tokens") throw new Error("O roteiro foi cortado no meio (limite de tokens). Tente de novo.");

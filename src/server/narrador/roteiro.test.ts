@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { decorateItems, simular } from "../../lib/roulette/engine";
 import type { RoletaModel } from "../../lib/roulette/types";
-import { REGRAS_NARRADOR, ROTEIRO_SCHEMA, falasDoRoteiro, fichaParaNarrador, lerRoteiro, systemDoNarrador } from "./roteiro";
+import { REGRAS_NARRADOR, ROTEIRO_SCHEMA, esqueletoFalas, falasDoRoteiro, fichaParaNarrador, lerRoteiro, systemDoNarrador } from "./roteiro";
 import { textoParaGemini } from "./gemini";
 import { filtroDeTom } from "./perfis";
 import { amostraDaEmocao, chaveDaFala, envelopeDePcm } from "./voz";
@@ -57,6 +57,8 @@ const falas = falasDoRoteiro(lerRoteiro(resposta, 2));
 assert.deepEqual(falas.map((f) => `${f.momento}${f.index ?? ""}`), ["abertura", "antecipacao0", "reacao0", "antecipacao1", "reacao1", "final"]);
 assert.throws(() => lerRoteiro({ ...resposta, giros: resposta.giros.slice(0, 1) }, 2), /1 giros/);
 assert.throws(() => lerRoteiro({ ...resposta, abertura: fala("x", "furioso") }, 2));
+assert.deepEqual(esqueletoFalas(2).map((f) => `${f.momento}${f.index ?? ""}`), ["abertura", "antecipacao0", "reacao0", "antecipacao1", "reacao1", "final"]);
+assert.equal(esqueletoFalas(2)[0]?.texto, "");
 
 // Envelope de volume: normalizado pelo pico, um valor a cada 50 ms.
 const taxa = 8000;

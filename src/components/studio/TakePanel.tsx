@@ -343,6 +343,24 @@ function SecaoNarracao({
     }
   }
 
+  /** Abre as falas vazias (abertura, antecipação e reação de cada giro, final) para você escrever. */
+  async function escreverAMao() {
+    setOcupado("esqueleto");
+    aviso(null);
+    try {
+      const take = await salvarTake(null);
+      const data = await api<{ take: ApiTake }>(`/api/v1/takes/${take.id}/script`, {
+        method: "POST",
+        body: JSON.stringify({ narrador_id: narradorId, modo: "esqueleto" }),
+      });
+      onNarracao(data.take.narracao);
+    } catch (error) {
+      aviso(error instanceof Error ? error.message : "Falha ao abrir o roteiro.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   async function gerarVozes() {
     if (!narracao) return;
     setOcupado("vozes");
@@ -386,12 +404,19 @@ function SecaoNarracao({
     <div className="space-y-2 rounded-xl border border-ember/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold"><Mic size={14} className="mr-1 inline" /> Narração · {narradorNome}</p>
-        <button disabled={Boolean(ocupado)} onClick={() => void gerarRoteiro()} className="flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50">
-          <Wand2 size={14} /> {ocupado === "roteiro" ? "Escrevendo…" : narracao ? "Reescrever roteiro" : "Gerar roteiro"}
-        </button>
+        <span className="flex flex-wrap gap-2">
+          {!narracao && (
+            <button disabled={Boolean(ocupado)} onClick={() => void escreverAMao()} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5 text-sm text-stone-200 disabled:opacity-50">
+              {ocupado === "esqueleto" ? "Abrindo…" : "Escrever à mão"}
+            </button>
+          )}
+          <button disabled={Boolean(ocupado)} onClick={() => void gerarRoteiro()} className="flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50">
+            <Wand2 size={14} /> {ocupado === "roteiro" ? "Escrevendo…" : narracao ? "Reescrever roteiro" : "Gerar roteiro"}
+          </button>
+        </span>
       </div>
       {desatualizada && <p className="rounded-lg bg-amber-500/15 px-2 py-1 text-xs text-amber-200">O resultado mudou depois do roteiro. Gere de novo para o narrador reagir a este take.</p>}
-      {!narracao && <p className="text-xs text-mist">O Claude assiste o take inteiro (já sabendo o que vai sair) e escreve abertura, antecipação e reação para cada giro, e o final.</p>}
+      {!narracao && <p className="text-xs text-mist">Escreva à mão ou peça ao Claude: abertura, antecipação e reação para cada giro, e o final.</p>}
       {narracao && (
         <ul className="space-y-1.5">
           {narracao.falas.map((fala, index) => {

@@ -242,7 +242,7 @@ As ferramentas cobrem o que o painel faz:
 | Credenciais | `save_credential`, `delete_credential`, `test_connection`, `set_services`, `list_services` |
 | Catálogo | atributos, faixas, roletas, curva (`get_settings`, `update_settings`), simular e renderizar |
 | Narrador | criar, editar, apagar, testar voz (inclusive Kokoro), status dos motores |
-| Take | criar, ler, editar falas, apagar, roteiro e gerar vozes |
+| Take | criar, ler, apagar; `draft_take_script` (esqueleto vazio), `set_take_narration` (escrever à mão), `write_take_script` (Claude) e gerar vozes |
 | Mídia | `upload_file`, `download_media` (com `destino` grava o arquivo na máquina do MCP), `delete_video`, `delete_media` |
 
 `save_credential` com `nome` `claude`, `voz` ou `imagem` grava a chave. `delete_credential` apaga. `test_connection` confere se o serviço aceita. `download_media` aceita o nome do MP4 ou o caminho `narracao/arquivo.mp3`.
