@@ -217,9 +217,11 @@ npx tsx mcp-server.ts --call list_videos
 npx tsx mcp-server.ts --call render_roulette '{"id":"ID","fps":30}'
 ```
 
-O arquivo para outras IAs é o [roleta-mcp.json](roleta-mcp.json), na raiz do projeto. Copie o bloco `mcpServers` para a configuração de MCP do cliente (Claude Desktop, outro Cursor, Cline, Windsurf). O estúdio precisa estar no ar em `http://127.0.0.1:3000`. A chave, se existir no `.env`, o processo lê sozinho. Não cole a chave dentro do JSON.
+Na VPS o MCP é HTTP, igual ao teste WhatsApp: URL pública e `Authorization: Bearer` com o `ROULETTE_API_TOKEN` do `.env` da VPS. Sem esse header a API recusa.
 
-Para o Cursor ou o Claude controlarem a VPS de longe, use a URL `http://SEU_VPS:3000/api/mcp`. Se `ROULETTE_API_TOKEN` estiver definida, mande o header `Authorization: Bearer SUA_CHAVE`. No Cursor, em MCP:
+O arquivo [roleta-mcp.json](roleta-mcp.json) aponta para a VPS. Troque `SUA_CHAVE` pelo `ROULETTE_API_TOKEN` do `.env` da VPS. A chave de verdade não entra no repositório.
+
+Para o Cursor ou o Claude controlarem a VPS de longe:
 
 ```json
 {
