@@ -205,7 +205,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-O estúdio fica em `http://SEU_VPS:3000`. O contêiner `voz` fala em português (Piper, ou Qwen3 quando o narrador tem uma gravação). Os vídeos, os uploads e o banco SQLite ficam em volumes. A primeira subida baixa o Chromium e, no contêiner de voz, o PyTorch.
+O estúdio fica em `http://SEU_VPS:3000`. Sem login, o visitante só vê a tela de entrar. Use `ROULETTE_USER` e `ROULETTE_PASSWORD` no `.env`. O MCP continua com `ROULETTE_API_TOKEN` no header. O contêiner `voz` fala em português (Piper, ou Qwen3 quando o narrador tem uma gravação). Os vídeos, os uploads e o banco SQLite ficam em volumes. A primeira subida baixa o Chromium e, no contêiner de voz, o PyTorch.
 
 ## MCP
 

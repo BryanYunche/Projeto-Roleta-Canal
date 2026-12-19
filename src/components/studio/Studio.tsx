@@ -20,7 +20,6 @@ export function Studio() {
   const [narradores, setNarradores] = useState<ApiNarrador[]>([]);
   const [curva, setCurva] = useState(50);
   const [error, setError] = useState<string | null>(null);
-  const [chave, setChave] = useState("");
   const [loading, setLoading] = useState(true);
   const renderProgress = useRenderProgress();
 
@@ -40,7 +39,12 @@ export function Studio() {
       setFaixas(tracks.faixas);
       setCurva(ajuste.curva_chance);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Falha ao carregar o estúdio.");
+      const mensagem = reason instanceof Error ? reason.message : "Falha ao carregar o estúdio.";
+      if (mensagem === "Informe a chave de acesso.") {
+        window.location.href = "/login";
+        return;
+      }
+      setError(mensagem);
     } finally {
       setLoading(false);
     }
@@ -87,28 +91,6 @@ export function Studio() {
               {renderProgress.detail && <p className="mt-1 text-xs text-mist">{renderProgress.detail}</p>}
             </div>
           )}
-          {error === "Informe a chave de acesso." ? (
-            <form
-              className="max-w-md space-y-3 rounded-2xl border border-line bg-panel p-4"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setError(null);
-                try {
-                  await api("/api/v1/sessao", { method: "POST", body: JSON.stringify({ chave }) });
-                  setChave("");
-                  await reload();
-                } catch (reason) {
-                  setError(reason instanceof Error ? reason.message : "Chave recusada.");
-                }
-              }}
-            >
-              <h2 className="font-display text-2xl text-stone-50">Chave da VPS</h2>
-              <p className="text-sm text-mist">Este estúdio pede a chave definida em ROULETTE_API_TOKEN. Ela fica num cookie deste navegador.</p>
-              <input type="password" autoComplete="current-password" className="w-full rounded-lg border border-line bg-ink px-3 py-2" value={chave} onChange={(event) => setChave(event.target.value)} />
-              <button className="rounded-xl bg-ember px-3 py-2 text-sm font-semibold text-ink" type="submit">Entrar</button>
-            </form>
-          ) : (
-            <>
           {error && <p className="mb-4 rounded-xl border border-red-900 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>}
           {loading ? (
             <p className="text-mist">Carregando catálogo…</p>
@@ -138,8 +120,6 @@ export function Studio() {
               <div className={tab === "servicos" ? "" : "hidden"}>
                 <ServicosPanel />
               </div>
-            </>
-          )}
             </>
           )}
         </main>
