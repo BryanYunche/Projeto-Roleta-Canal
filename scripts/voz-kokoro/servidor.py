@@ -3,7 +3,7 @@ Voz pronta em português com o Kokoro-82M (ONNX). Rápida na CPU, sem clonagem.
 
     GET  /saude -> {"ok": true, "modelo": "kokoro-82m", "dispositivo": "cpu", "vozes": [...]}
     GET  /vozes -> {"vozes": [{"id": "pf_dora", "jeito": "..."}]}
-    POST /falar {"texto": "...", "voz": "pf_dora", "velocidade": 1}
+    POST /falar {"texto": "...", "voz": "pf_dora", "velocidade": 1.08}
                 -> audio/wav
 
 Variáveis: VOZ_PORTA (8767), KOKORO_MODELO, KOKORO_VOZES, KOKORO_VOZ (padrão pf_dora).
@@ -12,6 +12,7 @@ Variáveis: VOZ_PORTA (8767), KOKORO_MODELO, KOKORO_VOZES, KOKORO_VOZ (padrão p
 import io
 import json
 import os
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,10 @@ PORTA = int(os.environ.get("VOZ_PORTA", "8767"))
 MODELO = os.environ.get("KOKORO_MODELO", "/model/kokoro-v1.0.onnx")
 VOZES_ARQUIVO = os.environ.get("KOKORO_VOZES", "/model/voices-v1.0.bin")
 VOZ_PADRAO = os.environ.get("KOKORO_VOZ", "pf_dora")
+# Um pouco acima de 1: fala de shorts soa mais solta, sem atropelar.
+VELOCIDADE_PADRAO = float(os.environ.get("KOKORO_VELOCIDADE", "1.08"))
+PAUSA_FRASE = 0.12
+PAUSA_VIRGULA = 0.05
 
 VOZES_PT = {
     "pf_dora": "feminina, clara",
@@ -51,9 +56,32 @@ def lista_vozes():
     return [{"id": nome, "jeito": jeito, "idioma": "pt-BR"} for nome, jeito in VOZES_PT.items()]
 
 
+def preparar_texto(texto: str) -> str:
+    """Reticências viram vírgula: o Kokoro pausa 0,25 s em cada '…', o que deixa a fala truncada."""
+    limpo = texto.replace("…", ",").replace("...", ",")
+    limpo = re.sub(r"[ \t]+", " ", limpo)
+    limpo = re.sub(r"\s+,", ",", limpo)
+    limpo = re.sub(r",{2,}", ",", limpo)
+    return limpo.strip(" ,")
+
+
 def falar(texto: str, voz: str, velocidade: float) -> bytes:
+    preparado = preparar_texto(texto)
     with trava:
-        amostras, taxa = kokoro().create(texto, voice=voz, speed=velocidade, lang="pt-br")
+        modelo = kokoro()
+        try:
+            amostras, taxa = modelo.create(
+                preparado,
+                voice=voz,
+                speed=velocidade,
+                lang="pt-br",
+                trim=True,
+                sentence_pause=PAUSA_FRASE,
+                clause_pause=PAUSA_VIRGULA,
+                continuous=True,
+            )
+        except (TypeError, ValueError):
+            amostras, taxa = modelo.create(preparado, voice=voz, speed=velocidade, lang="pt-br")
     buf = io.BytesIO()
     sf.write(buf, amostras, taxa, format="WAV")
     return buf.getvalue()
@@ -70,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/saude":
-            self._json(200, {"ok": True, "modelo": "kokoro-82m", "dispositivo": "cpu", "carregado": _kokoro is not None, "vozes": list(VOZES_PT)})
+            self._json(200, {"ok": True, "modelo": "kokoro-82m", "dispositivo": "cpu", "carregado": _kokoro is not None, "vozes": list(VOZES_PT), "fluido": True})
             return
         if self.path == "/vozes":
             self._json(200, {"vozes": lista_vozes()})
@@ -95,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             if voz not in VOZES_PT:
                 self._json(400, {"erro": f"Voz desconhecida. Use uma destas: {', '.join(VOZES_PT)}."})
                 return
-            velocidade = float(corpo.get("velocidade") or 1)
+            velocidade = float(corpo.get("velocidade") or VELOCIDADE_PADRAO)
             if not 0.7 <= velocidade <= 1.4:
                 self._json(400, {"erro": "A velocidade fica entre 0,7 e 1,4."})
                 return

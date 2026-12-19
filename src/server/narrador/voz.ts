@@ -106,7 +106,7 @@ export function amostraDaEmocao(emocao: Emocao, narrador: VozNarrador): AmostraV
 export function chaveDaFala(texto: string, emocao: Emocao, narrador: VozNarrador) {
   const voz =
     narrador.motorVoz === "kokoro"
-      ? `kokoro\n${narrador.vozKokoro ?? VOZ_KOKORO_PADRAO}`
+      ? `kokoro-fluido-v1\n${narrador.vozKokoro ?? VOZ_KOKORO_PADRAO}`
       : narrador.motorVoz === "emocao"
         ? `emocao\n${amostraDaEmocao(emocao, narrador)?.url ?? "embutida"}\n${JSON.stringify(PERFIS_VOZ[emocao])}`
         : narrador.motorVoz === "gemini"

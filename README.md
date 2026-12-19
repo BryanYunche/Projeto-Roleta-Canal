@@ -59,7 +59,7 @@ npm run voz         # sobe em http://127.0.0.1:8765 (o modelo baixa na primeira 
 
 Na CPU, cada fala leva perto de 12× a sua duração (um take de 10 roletas tem umas 22 falas: ~15 min). Para acelerar, rode o mesmo `scripts/voz/servidor.py` numa máquina com GPU (`VOZ_DISPOSITIVO=cuda:0`, PyTorch com CUDA) e aponte `VOZ_URL` para ela.
 
-**Kokoro (voz pronta, rápida):** no narrador, escolha o motor Kokoro e uma das vozes em português (`pf_dora`, `pm_alex`, `pm_santa`). O modelo é o Kokoro-82M, roda nesta máquina e não clona a sua voz nem manda o texto para fora.
+**Kokoro (voz pronta, rápida):** no narrador, escolha o motor Kokoro e uma das vozes em português (`pf_dora`, `pm_alex`, `pm_santa`). O modelo é o Kokoro-82M, roda nesta máquina e não clona a sua voz nem manda o texto para fora. A fala sai contínua, com pausas curtas, para o português soar mais solto.
 
 ```bash
 npm run voz:kokoro:build   # uma vez: baixa o ONNX (~310 MB)
